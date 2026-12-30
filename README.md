@@ -33,13 +33,23 @@ Use the repo-root installer (copies files, no network):
 ./install.sh codex --global
 ```
 
+On Windows, `install.ps1` is the same installer with the same flags (PowerShell 5.1 or 7):
+
+```powershell
+.\install.ps1                       # auto: all four harnesses project-local + detected global
+.\install.ps1 opencode --project <dir>
+.\install.ps1 codex --global
+# if script execution is restricted:
+powershell -ExecutionPolicy Bypass -File .\install.ps1 opencode --project <dir>
+```
+
 Full per-harness path table, auto-detect signals, and symlink notes: [`skills/code-guard-maker/README.md`](skills/code-guard-maker/README.md) and [`skills/code-guard-maker/references/harness-compatibility.md`](skills/code-guard-maker/references/harness-compatibility.md).
 
 ## Reviewer disclosures
 
 - The plugin ships skill files only: no MCP servers, no hooks, no network calls in the plugin itself.
 - The skill instructs the agent to generate lint configs, git hooks, entrypoint scripts, and seed fixtures inside the user's own project at build time; nothing outside the skill tree runs automatically.
-- `install.sh` only copies the canonical skill tree into harness skills directories (project-local or global) and refuses to clobber a differing existing install without `--force`.
+- `install.sh` / `install.ps1` only copy the canonical skill tree into harness skills directories (project-local or global) and refuse to clobber a differing existing install without `--force`.
 - Validation note: `claude plugin validate .` and `--strict` pass (exit 0) with the OpenCode/Claude/Codex adapter symlinks (`.opencode/skills/`, `.claude/skills/`, `.agents/skills/`) present in the plugin root; the validator reports the skill as `code-guard-maker:code-guard-maker`.
 
 License: MIT — see [`LICENSE`](LICENSE).

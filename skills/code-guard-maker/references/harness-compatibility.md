@@ -43,11 +43,11 @@ Conformance in this skill:
 | OpenCode | `not verified` in the fetched docs | Install with `install.sh` copy mode when a symlink does not resolve |
 | Antigravity | `not verified` in the fetched docs | Install with `install.sh` copy mode when a symlink does not resolve |
 
-Repo adapter symlinks (`.opencode/skills/code-guard-maker`, `.claude/skills/code-guard-maker`, `.agents/skills/code-guard-maker`) point at the canonical tree `skills/code-guard-maker/`. No adapter points back into an adapter directory, so no symlink loop exists. Git symlinks break on some Windows checkouts; `install.sh` copies instead of linking for that reason.
+Repo adapter symlinks (`.opencode/skills/code-guard-maker`, `.claude/skills/code-guard-maker`, `.agents/skills/code-guard-maker`) point at the canonical tree `skills/code-guard-maker/`. No adapter points back into an adapter directory, so no symlink loop exists. Git symlinks break on some Windows checkouts; `install.sh` / `install.ps1` copy instead of linking for that reason.
 
-## Auto-detection signals in `install.sh`
+## Auto-detection signals in `install.sh` / `install.ps1`
 
-Auto mode (no harness argument) installs the project-local layer for all four harnesses and the global layer only for detected harnesses. The signals below are heuristic choices made in `install.sh`; each probed path is a verified discovery path from the tables above. A signal presence is never claimed as documented detection behaviour.
+Auto mode (no harness argument) installs the project-local layer for all four harnesses and the global layer only for detected harnesses. The signals below are heuristic choices made in the installers (`install.sh` on POSIX shells, `install.ps1` on Windows PowerShell 5.1/7, same flags and semantics); each probed path is a verified discovery path from the tables above. A signal presence is never claimed as documented detection behaviour.
 
 | Harness | Signal 1 | Signal 2 | Signal 3 |
 | --- | --- | --- | --- |

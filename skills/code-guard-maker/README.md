@@ -24,7 +24,16 @@ Passing no harness selects auto mode: install all four harnesses at project leve
 ./install.sh claude --force                     # replace a differing destination directory
 ```
 
-The script refuses to overwrite a destination directory that differs from the canonical copy when `--force` is missing, and prints the exact destination path. Symlinks in git can break on some Windows checkouts, so copy-based installation is the primary path.
+On Windows, `install.ps1` (repo root, PowerShell 5.1 or 7) accepts the same arguments:
+
+```powershell
+.\install.ps1                                    # auto: all four harnesses + detected global ones
+.\install.ps1 opencode --project <project-dir>
+.\install.ps1 codex --global
+powershell -ExecutionPolicy Bypass -File .\install.ps1 claude --dry-run   # when script execution is restricted
+```
+
+Either script refuses to overwrite a destination directory that differs from the canonical copy when `--force` is missing, and prints the exact destination path. Symlinks in git can break on some Windows checkouts, so copy-based installation is the primary path.
 Per-harness evidence details: see `references/harness-compatibility.md`. The version field lives only in the plugin manifests at the repo root; `SKILL.md` has no version field.
 
 ### Harness table
