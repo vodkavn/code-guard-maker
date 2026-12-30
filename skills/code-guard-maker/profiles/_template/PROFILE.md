@@ -28,7 +28,7 @@ Replace `<Language>` with the language name. Keep every heading in order.
 
 ## 5. Custom rule mechanism
 
-*Name the extension point and the single registration file.*
+*Name the extension point and the single registration file, or state explicitly that no supported host exists on the pinned toolchain and name the rung ceiling with its reason.*
 *State authoring requirements: fix hint mandatory, test beside rule, rule id naming.*
 *State the rung 2.5 boundary: which shapes route to declarative pattern rules instead of the custom host.*
 
