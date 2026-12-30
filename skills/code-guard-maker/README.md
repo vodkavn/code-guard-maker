@@ -33,6 +33,12 @@ On Windows, `install.ps1` (repo root, PowerShell 5.1 or 7) accepts the same argu
 powershell -ExecutionPolicy Bypass -File .\install.ps1 claude --dry-run   # when script execution is restricted
 ```
 
+Without cloning the repo first: `install-remote.ps1` downloads the repo archive to a temp directory, runs `install.ps1` there with the forwarded arguments, then removes the temp directory:
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/vodkavn/code-guard-maker/master/install-remote.ps1'))) opencode --global
+```
+
 Either script refuses to overwrite a destination directory that differs from the canonical copy when `--force` is missing, and prints the exact destination path. Symlinks in git can break on some Windows checkouts, so copy-based installation is the primary path.
 Per-harness evidence details: see `references/harness-compatibility.md`. The version field lives only in the plugin manifests at the repo root; `SKILL.md` has no version field.
 
