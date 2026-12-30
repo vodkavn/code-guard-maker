@@ -1,6 +1,6 @@
 ---
 name: code-guard-maker
-description: Full-maker skill that builds a guard-lint system for a new project (discover, generate, seed-verify), extensible per language through profiles. Use when building guard lint for a new project or repo, setting up lint gates, code standards, bộ guard lint, dựng bộ lint, thiết lập lint, tiêu chuẩn code, khung kiểm tra code. Triggers include "guard lint", "lint gate", "setup lint for a new project", "build a lint system", "dựng bộ guard lint", "tạo bộ lint cho dự án mới".
+description: Full-maker skill that builds a guard-lint system for a new project (discover, generate, seed-verify), extensible per language through profiles. Use when building guard lint for a new project or repo, setting up lint gates, or setting code standards. Triggers include "guard lint", "lint gate", "setup lint for a new project", "build a lint system", "build a guard system for Java/Rust/Ruby", "lint gate for a framework".
 ---
 
 # Code Guard Maker
