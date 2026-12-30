@@ -1,0 +1,15 @@
+{
+  "name": "code-guard-maker-marketplace",
+  "description": "Guard-lint builder skill for new projects (TypeScript, Go, Python profiles).",
+  "owner": {
+    "name": "code-guard-maker contributors"
+  },
+  "plugins": [
+    {
+      "name": "code-guard-maker",
+      "source": "./",
+      "description": "Builds a complete guard-lint system for a new project (discover, generate, seed-verify), extensible per language through profiles for TypeScript, Go, and Python.",
+      "version": "0.1.0"
+    }
+  ]
+}

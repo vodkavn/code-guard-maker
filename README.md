@@ -1,0 +1,43 @@
+# code-guard-maker
+
+A skill that builds a complete guard-lint system for a new project: discover the project, generate pinned lint configs, custom rules, entrypoints and hooks, then seed-verify every guard on a clean tree and on planted violations. The design puts stock tooling first (built-in lint rules and declarative config) and custom AST rules last, only for named gaps stock tooling cannot express. One skill, three language profiles:
+
+| Profile | Stack | What it wires |
+| --- | --- | --- |
+| TypeScript | oxfmt + oxlint (base, type-aware, ratchet configs), `tsc` per project | jsPlugin custom rules last-resort, consistency/structure scripts, size baselines, coverage floors, edit-loop hook |
+| Go | golangci-lint v2 (`default: none`, explicit enable list), gofumpt + gci | `forbidigo`/`depguard` config patterns first, `go/analysis` analyzers last-resort, `layout.json` single-source data, whole-repo gates |
+| Python | Ruff (stock-first), mypy, import-linter | stdlib-`ast` checker last-resort (Ruff supports no custom rules), Vulture, pip-audit `--strict`, coverage floors |
+
+Canonical skill tree: `skills/code-guard-maker/` (`SKILL.md`, `references/`, `profiles/`). Repo root `.claude-plugin/` and `.codex-plugin/` manifests make this repo a plugin root for Claude Code and Codex.
+
+## Install via Claude Code marketplace
+
+This repo is its own marketplace (`.claude-plugin/marketplace.json`, name `code-guard-maker-marketplace`):
+
+```bash
+claude plugin marketplace add vodkavn/code-guard-maker
+claude plugin install code-guard-maker@code-guard-maker-marketplace
+```
+
+Then invoke the skill as `/code-guard-maker:code-guard-maker` in Claude Code, or let its description trigger it.
+
+## Install for OpenCode, Codex, and Antigravity
+
+Use the repo-root installer (copies files, no network):
+
+```bash
+./install.sh                       # auto: all four harnesses project-local + detected global
+./install.sh opencode --project <dir>
+./install.sh codex --global
+```
+
+Full per-harness path table, auto-detect signals, and symlink notes: [`skills/code-guard-maker/README.md`](skills/code-guard-maker/README.md) and [`skills/code-guard-maker/references/harness-compatibility.md`](skills/code-guard-maker/references/harness-compatibility.md).
+
+## Reviewer disclosures
+
+- The plugin ships skill files only: no MCP servers, no hooks, no network calls in the plugin itself.
+- The skill instructs the agent to generate lint configs, git hooks, entrypoint scripts, and seed fixtures inside the user's own project at build time; nothing outside the skill tree runs automatically.
+- `install.sh` only copies the canonical skill tree into harness skills directories (project-local or global) and refuses to clobber a differing existing install without `--force`.
+- Validation note: `claude plugin validate .` and `--strict` pass (exit 0) with the OpenCode/Claude/Codex adapter symlinks (`.opencode/skills/`, `.claude/skills/`, `.agents/skills/`) present in the plugin root; the validator reports the skill as `code-guard-maker:code-guard-maker`.
+
+License: MIT — see [`LICENSE`](LICENSE).
