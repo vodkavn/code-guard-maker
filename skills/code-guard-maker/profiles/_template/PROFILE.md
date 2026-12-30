@@ -2,6 +2,8 @@
 
 Replace `<Language>` with the language name. Keep every heading in order.
 
+*Profile status: `ready` for a registry profile; `derived` for a target-local profile built at build time (references/adding-a-language.md). Record the status here and the per-class taxonomy outcome in section 15 inventory generation.*
+
 ## 1. Detection
 
 *Write detection signals: marker files, combinations for monorepo targets, priority rule.*

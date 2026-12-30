@@ -11,6 +11,7 @@ A missing answer is a halt. Request the answer from the project owner.
 ### Stack
 
 - Primary language and version.
+- Profile match: the registry id whose detection signals match this target, or uncovered — new language, new framework on a covered language, or new language plus framework. Uncovered stacks record the derivation inputs (framework name and version, marker files, any lint/format config already in the tree) and the derived-profile document path (default `docs/guard-profile-<id>.md`).
 - Runtime and package manager, with versions.
 - Build tool and test runner, with versions.
 - Monorepo or single repo. List every package target with its language.
@@ -18,6 +19,7 @@ A missing answer is a halt. Request the answer from the project owner.
   - TypeScript target: does it include a backend? a frontend? Shared surface is implicit and always present. Declared per target in guard-data (`surfaces.backend`, `surfaces.frontend`); stages for an absent surface print a `SKIP ... (no <surface> surface)` line and pass.
   - Go target: backend-only by profile scope. A frontend need routes to the TypeScript profile frontend surface, never to invented Go frontend rules.
   - Python target: backend-only by profile scope. A frontend need routes to the TypeScript profile frontend surface.
+  - Derived or framework-addendum target: surfaces are declared in the derived section 1 (a framework with its own conventions names them as its surface specifics); the language profile a framework rides on keeps its own surface declaration.
   - Monorepo note: surfaces are declared per target/package, with guard-data per target. One package's surface flags never leak into another package's stages.
 - Source layout: `src/` layout, flat layout, or layer directories.
 
@@ -80,7 +82,7 @@ Generate in this order. Each step writes files into the target project.
 16. Write the rule inventory doc: one row per rule, columns per the profile contract section 15.
 17. Write seeds and false-positive probes per the profile contract section 12.
 
-Templates come from the selected profile `templates/` directory.
+Templates come from the selected profile `templates/` directory. A derived profile generates from its own section 3 inventory in the target project, with slot values from the same discover answers.
 Strip the `.tmpl` or `.example` suffix on copy into the target project.
 Generated config lives in the target project only. The skill repo holds no live config.
 
@@ -142,6 +144,7 @@ The target project receives:
 - Secret scanning config (staged and committed-tree stages wired into the entrypoints).
 - Exemption registry with list and stale checks.
 - Rule inventory doc: rule, enforced-by, entrypoint, status label.
+- Derived profile document and taxonomy map (uncovered stacks only), with the inventory headed by the derived status.
 - Seed fixtures and probe fixtures, excluded from application lint scope by path.
 - Threshold values in the single-source data file only. Prose carries no threshold number.
 

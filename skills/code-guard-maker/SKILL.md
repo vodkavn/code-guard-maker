@@ -16,6 +16,7 @@ Profiles carry language-specific content. Core files stay language-neutral.
 - A new project or repo needs a guard-lint system from zero.
 - An existing project needs a guard system built to the profile contract.
 - A language profile in [profiles/registry.md](profiles/registry.md) needs filling or extending.
+- The target language or framework has no registry profile and needs a guard system derived at build time.
 
 ## When not to use
 
@@ -46,7 +47,7 @@ The hook runner (native hooks, pre-commit-compatible config, lefthook, husky+lin
 Follow [references/core-workflow.md](references/core-workflow.md) in order.
 
 1. Discover. Answer every discover question in section 1 of the core workflow.
-2. Select a profile. Read [profiles/registry.md](profiles/registry.md). Match detection signals against the target project.
+2. Select a profile. Read [profiles/registry.md](profiles/registry.md). Match detection signals against the target project. No matching row: derive a target-local profile (see [Deriving a profile](#deriving-a-profile-for-an-uncovered-stack)) — never a stop for that reason alone.
 3. Generate. Copy profile templates. Fill domain slots with values from the target project owner.
 4. Wire. Install the three entrypoints, git hooks, and the agent post-edit hook.
 5. Seed-verify. Run the verification steps in the core workflow. Record results against [profiles/_template/seeds/README.md](profiles/_template/seeds/README.md) format.
@@ -58,7 +59,7 @@ Reference map:
 - [references/rule-taxonomy.md](references/rule-taxonomy.md) — guard classes and instance paths.
 - [references/classification.md](references/classification.md) — portable, stack-specific, domain-slot separation.
 - [references/exemptions-and-ratchets.md](references/exemptions-and-ratchets.md) — exemption registry and ratchet rules.
-- [references/adding-a-language.md](references/adding-a-language.md) — add a language profile.
+- [references/adding-a-language.md](references/adding-a-language.md) — build-time derivation for uncovered stacks; maintainer promotion of a proven profile.
 - [references/harness-compatibility.md](references/harness-compatibility.md) — per-harness skill discovery paths and install evidence.
 - [profiles/registry.md](profiles/registry.md) — profile selection table.
 - [profiles/_template/PROFILE.md](profiles/_template/PROFILE.md) — profile skeleton.
@@ -69,7 +70,24 @@ Read the registry rows. Match the detection signals column against the target tr
 Select exactly one profile per language target.
 Within a profile, select surfaces per target (TypeScript: shared always, backend/frontend by guard-data declaration; Go and Python: backend-only).
 A monorepo with several languages selects one profile per language.
-No matching row means stop. Follow [references/adding-a-language.md](references/adding-a-language.md).
+No matching row does not stop the build: derive a target-local profile per the next section. A derived profile declares its own surfaces in its section 1.
+
+## Deriving a profile for an uncovered stack
+
+No registry row is a derivation trigger, not a halt. Two cases; the full recipe lives in [references/adding-a-language.md](references/adding-a-language.md):
+
+- **New framework on a covered language**: keep the language profile. Derive a framework addendum: detection stays the language markers, and framework layers, generated dirs, forbidden patterns, test-runner shapes, and ORM query-capture points attach to contract sections 6, 7, 11, and 13.
+- **Uncovered language** (with or without a framework): derive a whole target-local profile from [profiles/_template/PROFILE.md](profiles/_template/PROFILE.md) against [references/profile-contract.md](references/profile-contract.md). The framework, when present, becomes the profile's primary surface specifics.
+
+Derivation rules, all cases:
+
+- Verify every toolchain choice against official documentation at build time; log source, date, and tool per choice in contract section 2. No logged source means no choice.
+- Map every class in [references/rule-taxonomy.md](references/rule-taxonomy.md) to a mechanism for this stack, or label the class not-applicable or deferred with a reason. Portable mechanics (exemptions, three-speed wiring, seeds, inventory, secret scanning, hook/CI wiring) transfer unchanged.
+- Climb the rungs in order: stock config and forbidden patterns first, rung-2 scripts next, rung-2.5 declarative pattern rules where syntax alone suffices, custom AST rules only through a host the ecosystem actually provides. No host means a rung-2 script is the ceiling; shapes needing types or scope beyond it are partial.
+- Borrow shipped profiles as shape references only: analyzer host reads like the Go profile, lint-plugin host like the TypeScript profile, no custom-rule host like the Python profile. Mechanism shape may transfer; configs, version pins, and domain values never copy.
+- The derived profile fills all contract sections inside the target project and carries status `derived`, never `ready`. Only maintainer promotion (adding-a-language maintainer mode) earns a registry row.
+- Seed-verify a derived profile exactly as a shipped one (core workflow section 3). Anything unverified is partial or deferred in contract section 14 and in the inventory — never listed as enforced.
+- Never edit the installed skill tree during a target build. A mechanism the contract or taxonomy cannot express is a contract defect: stop around that class, report it to the skill owner, and label the class deferred.
 
 ## Halt gates
 
@@ -82,6 +100,7 @@ Stop and report. Do not generate around a halt.
 - A false-positive probe fails. Stop. Narrow the rule.
 - A domain slot has no owner-supplied value. Stop. Request the value.
 - Sources conflict on a toolchain choice. Stop. Request a decision.
+- A derived toolchain choice has no official-docs source. Stop. Source it or drop the choice.
 
 ## Hard gates on output
 
@@ -93,7 +112,5 @@ Stop and report. Do not generate around a halt.
 
 ## Adding a language
 
-Copy [profiles/_template](profiles/_template/PROFILE.md) to `profiles/<lang>/`.
-Fill the 15 contract sections.
-Add one registry row.
-Core files do not change. See [references/adding-a-language.md](references/adding-a-language.md).
+Maintainer promotion lands a proven profile upstream: copy [profiles/_template](profiles/_template/PROFILE.md) to `profiles/<lang>/`, fill the 15 contract sections, add one registry row. Core files do not change.
+A target build never does this itself: it derives a target-local profile instead (see [Deriving a profile](#deriving-a-profile-for-an-uncovered-stack)). Full detail: [references/adding-a-language.md](references/adding-a-language.md).

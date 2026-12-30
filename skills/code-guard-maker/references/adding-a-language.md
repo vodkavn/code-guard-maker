@@ -2,7 +2,37 @@
 
 Add one profile. Change no core file.
 
-## Steps
+Two modes share this file:
+
+- **Build-time derivation**: a maker session in a target project builds a guard system for a language or framework with no registry profile. The derived profile lives in the target project only: no skill-tree edit, no registry row.
+- **Maintainer promotion**: a proven derived profile (or a hand-built one) lands in `profiles/<lang>/` with a registry row. Steps under Maintainer mode below.
+
+## Build-time derivation (target-local profile)
+
+The full recipe; SKILL.md states the rules, this section sequences them.
+
+1. Classify the gap: new language, new framework on a covered language (addendum case), or new language plus framework. Record detection signals (target marker files) and, for frameworks, framework marker files, in the derived profile section 1.
+2. Start the derived document: copy [../profiles/_template/PROFILE.md](../profiles/_template/PROFILE.md) into the target project (path is a discover answer; default `docs/guard-profile-<id>.md`). Addendum case: no full copy — write the addendum beside the plan and attach its rows to the language profile sections named in step 7.
+3. Fill section 2 from official documentation consulted at build time: formatter, stock linter, type gate or explicit none, custom-rule host or rung fallback, test runner, advisory scanner. Log source, date, and tool per choice. Confirm each selected tool runs on the target machine before selecting it; a missing tool halts or is recorded as a pinned install step, never silently substituted.
+4. Build the taxonomy map: one row per class in [rule-taxonomy.md](rule-taxonomy.md) — mechanism for this stack, entrypoint placement, status. Portable mechanics transfer unchanged (class 11 exemptions shape, 12 three-speed wiring, 13 seeds and probes, 14 inventory shape, 15 secret scanning, 16 hook/CI wiring). Every other class gets a stack mechanism or an explicit not-applicable/deferred label with reason.
+5. Choose the shape analog by host shape, never by superficial similarity: lint plugin or analyzer host -> TypeScript/Go profile shape; no custom-rule host -> Python profile shape (rung-2 checker is the ceiling); a declarative pattern engine covering the language (ast-grep class) -> rung 2.5 available. Borrow structure only; tools, versions, rule lists, and values are re-derived and docs-verified in step 3.
+6. Climb the rungs per class in order: stock config and forbidden patterns, rung-2 script, rung-2.5 pattern rules for syntax-only shapes, rung-3 custom rules only in a real host. Record the rung per custom-rule-shaped class in the section 5 justification.
+7. Fill every contract section (addendum case: rows for sections 6 layers and boundaries, 7 whole-repo and framework mechanisms, 11 test shapes including the ORM capture point for the query sweep, 13 slots). Domain slots still come from the target owner. Framework-standard facts (conventional directories, generator commands) are stack facts: verify them under step 3 and record the source; a target deviation from the convention becomes a slot.
+8. Generate into the target project in core-workflow section 2 order, from the derived section 3 inventory. Slot failures halt exactly as for shipped profiles.
+9. Seed-verify per core-workflow section 3, unchanged. A mechanism with no seed and no probe is partial or deferred in section 14 and the inventory.
+10. Deliver: derived profile document, taxonomy map, rule inventory headed `Profile: <id> (derived, target-local; not a registry profile)`. Promotion is a later maintainer act (Maintainer mode below), never a side effect of the target build.
+
+Derivation anti-patterns:
+
+- Copying a shipped profile's configs, pins, or rule lists and renaming the language.
+- Inventing a custom-rule host the ecosystem does not provide, or claiming rung-3 enforcement from a rung-2 script.
+- Labelling a derived profile or rule `ready`/`enforced` beyond its seed evidence.
+- Adding a registry row from a target build session.
+- Treating example-project framework conventions as domain defaults without a section 2 source.
+
+## Maintainer mode: promotion into the skill
+
+### Steps
 
 1. Copy `profiles/_template/` to `profiles/<lang>/`.
 2. Fill the 15 sections of `PROFILE.md` in contract order. Headings match [profile-contract.md](profile-contract.md) exactly.
@@ -51,5 +81,7 @@ Core files do not change when adding a language:
 A language need that appears to require a core change is a contract defect.
 Stop. Report the defect with the language, the section, and the missing mechanism.
 The report goes to the skill owner. The profile stays unmerged until the contract gains a section or a class for the mechanism.
+
+Build-time derivation needs no core change by construction: contract, taxonomy, and template already carry every mechanism a profile may use. A derivation that seems to need one stops around that class, reports the defect, and ships that class deferred — never as an invented core class.
 
 Permitted core-adjacent change: one registry row in `profiles/registry.md` per language.

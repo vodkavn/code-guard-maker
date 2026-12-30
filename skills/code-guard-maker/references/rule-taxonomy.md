@@ -1,7 +1,7 @@
 # Rule Taxonomy
 
-Seventeen guard classes. Each class: purpose, mechanism options, enforcement point, one TypeScript instance path, one Go instance path.
-Instance paths name evidence examples in `product` and `product-backend`. Paths are witnesses, not values to copy. Classes 15–17 (0.3.0 batch) cite profile template paths because no evidence repo carries those mechanisms yet.
+Nineteen guard classes. Each class: purpose, mechanism options, enforcement point, witness instance paths (TypeScript and Go evidence paths; profile template paths for classes 15–19). The classes double as the derivation checklist for an uncovered stack: map each class to that stack's mechanism or label it not-applicable/deferred with a reason (see [adding-a-language.md](adding-a-language.md)).
+Instance paths name evidence examples in `product` and `product-backend`. Paths are witnesses, not values to copy. Classes 15–19 cite profile template paths because no evidence repo carries those mechanisms yet.
 
 ## 1. Formatter gate
 

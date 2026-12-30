@@ -13,6 +13,7 @@ One row per language. Selection reads detection signals against the target tree.
 - `id` values stay lowercase, single token, equal to the directory name under `profiles/`.
 - Detection signals name language marker files only. Signals never name domain packages.
 - Status values: `ready` (15 sections filled, contract checklist passed), `active` (adopted in a target project). A profile moves to `ready` when its 15 sections pass the contract checklist.
+- `derived` is never a registry status. A build-time derived profile lives only in its target project; no matching row routes to derivation ([adding-a-language.md](../references/adding-a-language.md)), and a row lands only through maintainer promotion.
 - Docs-verify date carries the date of the section 2 log entry in the profile. An em dash marks a profile with no log entry.
 - A monorepo target matches one row per language. Rows never compete for one target.
 
