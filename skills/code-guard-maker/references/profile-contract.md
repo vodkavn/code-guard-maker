@@ -13,6 +13,7 @@ Required content:
 - Detection signals: file names whose presence selects the profile.
 - Signal combinations for monorepo targets.
 - Priority rule when two profiles match one target.
+- Surface declaration: which surfaces the profile serves (for example TypeScript: shared always, backend and frontend by target declaration in guard-data; Go and Python: backend-only). Every template, rule, and seed declares its surface applicability in §3 and §12.
 
 Evidence: signal list checked against a sample tree path per signal.
 
@@ -45,6 +46,7 @@ Anti-patterns:
 Required content:
 
 - Template inventory table: template file, target path, strip-suffix rule.
+- Surface column: every inventory row tags its template `shared`, `backend`, or `frontend` (profiles with a single surface tag every row with that surface). A stage gated on an absent surface prints a `SKIP ... (no <surface> surface)` line and passes; shared stages always run.
 - Placeholder catalogue: every placeholder name in templates and its source of value.
 - Rendering rule: copy-then-strip, or generator command when a generator writes the config.
 

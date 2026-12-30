@@ -1,3 +1,4 @@
+// Surface: shared
 // Purpose: registry-driven whole-repo consistency checker (rung 2).
 // Copy to scripts/consistency/check-consistency.mjs, strip the .tmpl suffix.
 // Data inputs: guard-data.json `consistency.targets` (id -> root) and
@@ -90,10 +91,20 @@ export function main(argv = process.argv.slice(2)) {
     console.error(`${COMMAND}: ${error.message}`);
     return 2;
   }
+  const surfaces = data.surfaces ?? {};
   const rules = data.consistency?.rules ?? [];
   const findings = [];
+  let skipped = 0;
   for (const rule of rules) {
+    const surface = rule.surface ?? "shared";
+    if (surface !== "shared" && surfaces[surface] !== true) {
+      skipped++;
+      continue;
+    }
     findings.push(...runRule(rule, filesForTarget(data, rule.target, explicit)));
+  }
+  if (skipped > 0) {
+    console.log(`consistency: skipped ${skipped} rule(s) for absent surfaces (guard-data surfaces: backend=${surfaces.backend === true}, frontend=${surfaces.frontend === true})`);
   }
   printFindings(findings, "consistency");
   if (findings.length > 0) {

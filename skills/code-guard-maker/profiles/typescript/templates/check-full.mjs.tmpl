@@ -1,34 +1,67 @@
+// Surface: shared
 // Full gate (check-full). Fail-fast: the first failing stage exits the run.
 // Every scripts/... path below ships as a template under templates/scripts/
 // (typecheck maps from templates/typecheck.mjs.tmpl and contract-tests from
 // templates/contract-tests/ per PROFILE.md section 3).
 // SLOT commands are replaced at install time; a SLOT command left in place
 // fails loudly (command not found) instead of passing silently.
+// Surface gating: stages carry a surface in the table below. A backend or
+// frontend stage whose surface is absent in guard-data `surfaces` prints a
+// SKIP line naming the absent surface and passes; shared stages always run.
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 
 const SRC_ROOTS = ["SLOT_SRC_ROOT"];
+const DATA_PATH = "scripts/guard-data.json";
 
-function run(command, args) {
-  const result = spawnSync(command, args, { stdio: "inherit" });
-  if (result.status !== 0) process.exit(result.status ?? 1);
+function loadSurfaces() {
+  if (!existsSync(DATA_PATH)) throw new Error(`guard data not found: ${DATA_PATH} (fail closed)`);
+  const data = JSON.parse(readFileSync(DATA_PATH, "utf8"));
+  return { backend: data.surfaces?.backend === true, frontend: data.surfaces?.frontend === true };
 }
 
-run("pnpm", ["exec", "oxfmt", "--check", "."]);
-run("pnpm", ["exec", "oxlint", ".", "--max-warnings=0"]);
-run("pnpm", ["exec", "oxlint", "--type-aware", "--max-warnings=0", "-c", ".oxlintrc.types.json", "--disable-nested-config", ...SRC_ROOTS]);
-run("pnpm", ["exec", "oxlint", "-c", "scripts/test-quality/lint-tests-gate.oxlintrc.json", "--disable-nested-config", ...SRC_ROOTS]);
-run("node", ["scripts/consistency/check-consistency.mjs", "--all"]);
-run("node", ["scripts/structure/check-backend-structure.mjs", "--strict"]);
-run("node", ["scripts/structure/check-frontend-structure.mjs", "--strict"]);
-run("node", ["scripts/structure/check-schema-naming.mjs"]);
-run("node", ["scripts/size/check-size-baselines.mjs", "--target", "SLOT_TARGET_NAME"]);
-run("node", ["scripts/ratchet/check-ratchets.mjs"]);
-run("node", ["scripts/ratchet/check-ratchets.mjs", "--duplication"]);
-run("node", ["scripts/residue/check-residue.mjs", "--check-baseline", "--strict"]);
-run("node", ["scripts/security/check-lockfile-advisories.mjs"]);
-run("node", ["scripts/test-quality/check-coverage-floors.mjs"]);
-run("SLOT_GENERATED_DRIFT_COMMAND");
-run("SLOT_SCHEMA_GATE_COMMAND");
-run("node", ["--test", "SLOT_GUARD_TEST_GLOB"]);
-run("node", ["--test", "scripts/contract-tests/route-guard.test.mjs"]);
-run("node", ["scripts/tools/typecheck.mjs", ...process.argv.slice(2)]);
+function runStage(command, args) {
+  const result = spawnSync(command, args, { stdio: "inherit" });
+  return result.status === 0;
+}
+
+const STAGES = [
+  { name: "format", surface: "shared", run: () => runStage("pnpm", ["exec", "oxfmt", "--check", "."]) },
+  { name: "lint", surface: "shared", run: () => runStage("pnpm", ["exec", "oxlint", ".", "--max-warnings=0"]) },
+  { name: "lint-types", surface: "shared", run: () => runStage("pnpm", ["exec", "oxlint", "--type-aware", "--max-warnings=0", "-c", ".oxlintrc.types.json", "--disable-nested-config", ...SRC_ROOTS]) },
+  { name: "lint-tests", surface: "shared", run: () => runStage("pnpm", ["exec", "oxlint", "-c", "scripts/test-quality/lint-tests-gate.oxlintrc.json", "--disable-nested-config", ...SRC_ROOTS]) },
+  { name: "consistency", surface: "shared", run: () => runStage("node", ["scripts/consistency/check-consistency.mjs", "--all"]) },
+  { name: "backend-structure", surface: "backend", run: () => runStage("node", ["scripts/structure/check-backend-structure.mjs", "--strict"]) },
+  { name: "frontend-structure", surface: "frontend", run: () => runStage("node", ["scripts/structure/check-frontend-structure.mjs", "--strict"]) },
+  { name: "schema-naming", surface: "backend", run: () => runStage("node", ["scripts/structure/check-schema-naming.mjs"]) },
+  { name: "size-baselines", surface: "shared", run: () => runStage("node", ["scripts/size/check-size-baselines.mjs", "--target", "SLOT_TARGET_NAME"]) },
+  { name: "ratchets", surface: "shared", run: () => runStage("node", ["scripts/ratchet/check-ratchets.mjs"]) },
+  { name: "duplication", surface: "shared", run: () => runStage("node", ["scripts/ratchet/check-ratchets.mjs", "--duplication"]) },
+  { name: "residue", surface: "shared", run: () => runStage("node", ["scripts/residue/check-residue.mjs", "--check-baseline", "--strict"]) },
+  { name: "advisories", surface: "shared", run: () => runStage("node", ["scripts/security/check-lockfile-advisories.mjs"]) },
+  { name: "coverage-floors", surface: "shared", run: () => runStage("node", ["scripts/test-quality/check-coverage-floors.mjs"]) },
+  { name: "generated-drift", surface: "shared", run: () => runStage("SLOT_GENERATED_DRIFT_COMMAND", []) },
+  { name: "schema-gate", surface: "backend", run: () => runStage("SLOT_SCHEMA_GATE_COMMAND", []) },
+  { name: "guard-tests", surface: "shared", run: () => runStage("node", ["--test", "SLOT_GUARD_TEST_GLOB"]) },
+  { name: "contract-tests", surface: "backend", run: () => runStage("node", ["--test", "scripts/contract-tests/route-guard.test.mjs"]) },
+  { name: "typecheck", surface: "shared", run: () => runStage("node", ["scripts/tools/typecheck.mjs", ...process.argv.slice(2)]) },
+];
+
+let surfaces;
+try {
+  surfaces = loadSurfaces();
+} catch (error) {
+  console.error(`check-full: ${error.message}`);
+  process.exit(2);
+}
+
+for (const stage of STAGES) {
+  if (stage.surface !== "shared" && surfaces[stage.surface] !== true) {
+    console.log(`SKIP ${stage.name} (no ${stage.surface} surface)`);
+    continue;
+  }
+  if (!stage.run()) {
+    console.error(`check-full: stage ${stage.name} failed`);
+    process.exit(1);
+  }
+}

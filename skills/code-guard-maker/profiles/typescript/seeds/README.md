@@ -3,29 +3,30 @@
 Deliberate-violation fixtures for the TypeScript profile.
 Every file in this directory is excluded from lint scope in the skill repo by path, and excluded from application lint scope in a target project by the exclusion patterns of its single-source guard data.
 Copy one seed at a time into the matching source path class, run its command, record the result, revert the copy. Never commit a seed in application scope.
+Surface tags: a seed whose surface is absent in the target guard-data (`surfaces.backend` / `surfaces.frontend` false) is not copied at all; its stage prints a SKIP line in `check-full` instead.
 
 ## Seed table
 
-| Seed file | Expected rule | Command | Expected exit / finding signature |
+| Seed file | Surface | Expected rule | Command | Expected exit / finding signature |
 | --- | --- | --- | --- |
-| `stock-lint.seed.ts` | `typescript/no-explicit-any` | `node scripts/tools/lint-edited-file.mjs` with stdin JSON naming the copied file, or `oxlint --max-warnings=0 <file>` | Exit 2 (edit loop) or 1 (direct oxlint); finding names `no-explicit-any` |
-| `type-aware.seed.ts` | `typescript/no-floating-promises` | `oxlint --type-aware --max-warnings=0 -c .oxlintrc.types.json --disable-nested-config <file>` | Non-zero exit; finding names `no-floating-promises` on the unhandled call line |
-| `custom-rule.seed.ts` | `SLOT_PLUGIN_NAME/SLOT_RULE_ID` (secret-equality shape) | `oxlint --max-warnings=0 <file>` | Non-zero exit; finding carries the rule fix hint text from the hints module |
-| `boundary.seed.ts` | `no-restricted-imports` | `oxlint --max-warnings=0 <file>` placed under a `SLOT_LAYER_GLOB` directory | Non-zero exit; finding names `no-restricted-imports` and the destination guidance |
-| `size.seed.ts` | Size metrics gate (`maxParams`, `maxDepth` keys in `guard-data.json`) | `node scripts/size/lint-metrics.mjs <file>` or the metrics stage of `check-fast` | Non-zero exit; report names the exceeded metric key and value |
-| `suppression.seed.ts` | `unicorn/no-abusive-eslint-disable` | `oxlint --max-warnings=0 <file>` | Non-zero exit; finding names the disable directive |
-| `test-quality.seed.test.ts` | Test-quality rule: test with no assertion | Test lint stage of `check-full` (`lint:tests` equivalent) | Non-zero exit; finding names the assertion rule and the test case name |
-| `frontend-structure.seed.tsx` | `structure/ui-closed-consumers` (frontend script stage, PROFILE §7) | `node scripts/structure/check-frontend-structure.mjs --strict` with the seed copied outside the `uiClosed.allowedConsumerGlobs` classes and `SLOT_UI_CATALOG_PATH` bound to the guard-data ui catalog | Non-zero exit; finding prints `structure/ui-closed-consumers` on the catalog import line |
-| `schema-naming.seed.prisma` | `structure/<map-rule-id>` and `structure/<vocabulary-rule-id>` (schema script stage) | `node scripts/structure/check-schema-naming.mjs` with the seed copied to the guard-data `schemaNaming.schemaPath` location and its `zetaName` field word absent from the vocabulary file | Non-zero exit; findings name the map rule (wrong `@@map` value) and the vocabulary rule (unknown word `zeta`) |
-| `stale-baseline.seed.json` | Baseline staleness (any script stage baseline, PROFILE §7–§8) | Merge the seed entry into a stage baseline file, then run that stage in check mode (for example `node scripts/structure/check-backend-structure.mjs --strict`) | Non-zero exit; output reports the entry as stale (recorded count, current 0) and names the `--update-baseline` remedy |
+| `stock-lint.seed.ts` | shared | `typescript/no-explicit-any` | `node scripts/tools/lint-edited-file.mjs` with stdin JSON naming the copied file, or `oxlint --max-warnings=0 <file>` | Exit 2 (edit loop) or 1 (direct oxlint); finding names `no-explicit-any` |
+| `type-aware.seed.ts` | shared | `typescript/no-floating-promises` | `oxlint --type-aware --max-warnings=0 -c .oxlintrc.types.json --disable-nested-config <file>` | Non-zero exit; finding names `no-floating-promises` on the unhandled call line |
+| `custom-rule.seed.ts` | shared | `SLOT_PLUGIN_NAME/SLOT_RULE_ID` (secret-equality shape) | `oxlint --max-warnings=0 <file>` | Non-zero exit; finding carries the rule fix hint text from the hints module |
+| `boundary.seed.ts` | shared | `no-restricted-imports` | `oxlint --max-warnings=0 <file>` placed under a `SLOT_LAYER_GLOB` directory | Non-zero exit; finding names `no-restricted-imports` and the destination guidance |
+| `size.seed.ts` | shared | Size metrics gate (`maxParams`, `maxDepth` keys in `guard-data.json`) | `node scripts/size/lint-metrics.mjs <file>` or the metrics stage of `check-fast` | Non-zero exit; report names the exceeded metric key and value |
+| `suppression.seed.ts` | shared | `unicorn/no-abusive-eslint-disable` | `oxlint --max-warnings=0 <file>` | Non-zero exit; finding names the disable directive |
+| `test-quality.seed.test.ts` | shared | Test-quality rule: test with no assertion | Test lint stage of `check-full` (`lint:tests` equivalent) | Non-zero exit; finding names the assertion rule and the test case name |
+| `frontend-structure.seed.tsx` | frontend | `structure/ui-closed-consumers` (frontend script stage, PROFILE §7) | `node scripts/structure/check-frontend-structure.mjs --strict` with the seed copied outside the `uiClosed.allowedConsumerGlobs` classes and `SLOT_UI_CATALOG_PATH` bound to the guard-data ui catalog | Non-zero exit; finding prints `structure/ui-closed-consumers` on the catalog import line |
+| `schema-naming.seed.prisma` | backend | `structure/<map-rule-id>` and `structure/<vocabulary-rule-id>` (schema script stage) | `node scripts/structure/check-schema-naming.mjs` with the seed copied to the guard-data `schemaNaming.schemaPath` location and its `zetaName` field word absent from the vocabulary file | Non-zero exit; findings name the map rule (wrong `@@map` value) and the vocabulary rule (unknown word `zeta`) |
+| `stale-baseline.seed.json` | shared | Baseline staleness (any script stage baseline, PROFILE §7–§8) | Merge the seed entry into a stage baseline file, then run that stage in check mode (for example `node scripts/structure/check-backend-structure.mjs --strict`) | Non-zero exit; output reports the entry as stale (recorded count, current 0) and names the `--update-baseline` remedy |
 
 ## Probe table
 
-| Probe file | Pattern under test | Command | Expected result |
+| Probe file | Surface | Pattern under test | Command | Expected result |
 | --- | --- | --- | --- |
-| `probe-import.seed.ts` | Same-layer sibling import with a slot name | `oxlint --max-warnings=0 <file>` | Exit 0, no finding |
-| `probe-test.seed.test.ts` | Test case carrying an assertion | Test lint stage of `check-full` | Exit 0, no finding |
-| `probe-secret-safe.seed.ts` | Length check plus constant-time comparison | `oxlint --max-warnings=0 <file>` | Exit 0, no finding from the secret-equality rule |
+| `probe-import.seed.ts` | shared | Same-layer sibling import with a slot name | `oxlint --max-warnings=0 <file>` | Exit 0, no finding |
+| `probe-test.seed.test.ts` | shared | Test case carrying an assertion | Test lint stage of `check-full` | Exit 0, no finding |
+| `probe-secret-safe.seed.ts` | shared | Length check plus constant-time comparison | `oxlint --max-warnings=0 <file>` | Exit 0, no finding from the secret-equality rule |
 
 ## Recipe
 

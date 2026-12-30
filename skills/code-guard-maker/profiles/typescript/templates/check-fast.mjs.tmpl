@@ -1,6 +1,9 @@
+// Surface: shared
 // Fast gate (check-fast): staged metrics, format check, base lint, lint-staged
 // (consistency on staged paths + per-project typecheck for touched packages).
 // Every scripts/... path below ships as a template under templates/scripts/.
+// Surface gating: lint-staged carries the per-surface staged checks from the
+// target lint-staged config; script stages here are shared by construction.
 import { spawnSync } from "node:child_process";
 
 function run(command, args) {
@@ -8,7 +11,13 @@ function run(command, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-run("node", ["scripts/size/lint-metrics.mjs", "--staged"]);
-run("pnpm", ["exec", "oxfmt", "--check", "."]);
-run("pnpm", ["exec", "oxlint", ".", "--max-warnings=0"]);
-run("pnpm", ["exec", "lint-staged"]);
+const STAGES = [
+  { name: "lint-metrics-staged", surface: "shared", args: ["scripts/size/lint-metrics.mjs", "--staged"] },
+  { name: "format", surface: "shared", command: "pnpm", args: ["exec", "oxfmt", "--check", "."] },
+  { name: "lint", surface: "shared", command: "pnpm", args: ["exec", "oxlint", ".", "--max-warnings=0"] },
+  { name: "lint-staged", surface: "shared", command: "pnpm", args: ["exec", "lint-staged"] },
+];
+
+for (const stage of STAGES) {
+  run(stage.command ?? "node", stage.args);
+}

@@ -14,6 +14,10 @@ Signals, checked in the target tree root:
 | `.golangci.yml` exists | A golangci-lint v2 config with `version: "2"` and `linters.default: none` |
 | `tools/layout.json` exists (optional, strong signal) | The single-source layout data file read by analyzers and whole-repo gates |
 
+### Scope: backend-only
+
+This profile is backend-only by scope. Go targets serve the backend surface; the shared/backend/frontend surface grid lives in the TypeScript profile. A frontend need in a Go project routes to the TypeScript profile frontend surface (or a future frontend profile), never to invented frontend rules in this profile. Every template, rule, and seed in this profile carries surface `backend` (§3, §12).
+
 Rules:
 
 - `go.mod` alone selects this profile for a starting tree. A present `.golangci.yml` confirms the stock selection posture in §4.

@@ -15,6 +15,10 @@ Signals, checked in the target tree root:
 | `pyproject.toml` exists | A project file with a `[project]` table or tool tables in §3 |
 | `setup.cfg` or `setup.py` exists (secondary) | Legacy project metadata; the target migrates guard config into `pyproject.toml` (§3) |
 
+### Scope: backend-only
+
+This profile is backend-only by scope. Python targets serve the backend surface; the shared/backend/frontend surface grid lives in the TypeScript profile. A frontend need in a Python project routes to the TypeScript profile frontend surface (or a future frontend profile), never to invented frontend rules in this profile. Every template, rule, and seed in this profile carries surface `backend` (§3, §12).
+
 Rules:
 
 - `pyproject.toml` selects this profile. The `[tool.ruff]`, `[tool.mypy]`, `[tool.importlinter]`, `[tool.vulture]`, and `[tool.coverage]` tables in §3 are the guard-relevant subset.
@@ -275,7 +279,7 @@ Excluded example values — never copied as defaults: evidence-repo layer names 
 | `match` exhaustiveness has no stock rule in the verified set | §4 stock selection | `not-applicable` unless a rung-3 rule is authored and recorded |
 | Linkage completeness (every declared entry point present in the built artifact) has no Python analogue in the verified set | §7 whole-repo stages | `not-applicable` |
 | Float-for-money enforcement covers declared money modules only; arithmetic in undeclared modules escapes the `guard/` rule scope | §5 `guard/no-float-for-money` | `partial` |
-| Frontend guards (component structure, styling rules from the TypeScript profile) have no target in a Python tree | §15 inventory rows | `not-applicable` |
+| Frontend guards (component structure, styling rules from the TypeScript profile) have no target in a Python tree — backend-only scope (§1); frontend needs route to the TypeScript profile frontend surface | §15 inventory rows | `not-applicable` |
 | Duplication enforcement rests on a rung-2 script because no stock duplicate-code rule was verified (§2) | §7 duplication stage | `partial` |
 | SAST-style per-code security rules were not verified (§2); advisory state comes from pip-audit over locked dependencies only | §10 `check-full` security stage | `partial` |
 | Ruff honours used `noqa` suppressions; the ban completes at rung 3 (`guard/no-suppression-comment`) | §9 | `partial` base, enforced by the rung-3 rule where adopted |

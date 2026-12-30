@@ -66,6 +66,7 @@ Reference map:
 
 Read the registry rows. Match the detection signals column against the target tree.
 Select exactly one profile per language target.
+Within a profile, select surfaces per target (TypeScript: shared always, backend/frontend by guard-data declaration; Go and Python: backend-only).
 A monorepo with several languages selects one profile per language.
 No matching row means stop. Follow [references/adding-a-language.md](references/adding-a-language.md).
 

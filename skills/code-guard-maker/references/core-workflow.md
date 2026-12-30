@@ -14,6 +14,11 @@ A missing answer is a halt. Request the answer from the project owner.
 - Runtime and package manager, with versions.
 - Build tool and test runner, with versions.
 - Monorepo or single repo. List every package target with its language.
+- Surfaces per language target (language profile × surface is the selection grid):
+  - TypeScript target: does it include a backend? a frontend? Shared surface is implicit and always present. Declared per target in guard-data (`surfaces.backend`, `surfaces.frontend`); stages for an absent surface print a `SKIP ... (no <surface> surface)` line and pass.
+  - Go target: backend-only by profile scope. A frontend need routes to the TypeScript profile frontend surface, never to invented Go frontend rules.
+  - Python target: backend-only by profile scope. A frontend need routes to the TypeScript profile frontend surface.
+  - Monorepo note: surfaces are declared per target/package, with guard-data per target. One package's surface flags never leak into another package's stages.
 - Source layout: `src/` layout, flat layout, or layer directories.
 
 ### Project shape

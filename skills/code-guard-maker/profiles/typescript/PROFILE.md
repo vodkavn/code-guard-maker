@@ -20,6 +20,22 @@ Rules:
 - A monorepo selects this profile once per TypeScript package target. Non-TypeScript targets select their own profiles.
 - Priority: a tree matching this profile and another language profile is a multi-language target. One profile per language. No row wins over another row.
 
+### Surfaces
+
+Language profile × surface is the selection grid. Every TypeScript target declares surfaces in guard-data (`surfaces.backend`, `surfaces.frontend`, both booleans; the shared surface is implicit and always present):
+
+- `shared` — runs for every target: formatter, oxlint base/type-aware/ratchet configs, custom plugin mechanism, size thresholds + baselines + staged metrics, escape-hatch ratchet, residue, advisories, coverage floors, lint-tests gate (tests are shared), hooks and edit-loop, docs inventory.
+- `backend` — runs only when `surfaces.backend` is true: backend structure checker, schema-naming checker, consistency rules carrying `surface: "backend"`, contract tests.
+- `frontend` — runs only when `surfaces.frontend` is true: frontend structure checker, consistency rules carrying `surface: "frontend"`, token/catalog slots.
+
+Selection examples:
+
+- Backend-only project (`backend: true, frontend: false`): shared + backend stages run; the frontend structure stage prints `SKIP frontend-structure (no frontend surface)` and passes. Frontend seeds are not copied.
+- Frontend-only project (`backend: false, frontend: true`): conversely, backend structure, schema-naming, and contract-test stages print SKIP lines and pass; backend seeds are not copied.
+- Fullstack project (both true): every stage runs.
+
+In a monorepo, surfaces are declared per package target with guard-data per target. One package's flags never enable another package's surface stages.
+
 ## 2. Canonical toolchain
 
 | Role | Tool | Pin method | Check command | Fix command |
@@ -51,47 +67,47 @@ Explicit statement: toolchain claims in this profile rest on the workspace files
 
 Install rule for every row: copy the template into the target project, strip the `.tmpl` suffix, replace every `SLOT_` value. A template with a live config name never sits inside this skill repo.
 
-| Template file | Target path | Slot values |
-| --- | --- | --- |
-| `templates/.oxfmtrc.json.tmpl` | `.oxfmtrc.json` | `SLOT_IGNORE_PATTERN`, `SLOT_GENERATED_GLOB` |
-| `templates/.oxlintrc.json.tmpl` | `.oxlintrc.json` | `SLOT_PLUGIN_PATH`, `SLOT_LAYER_GLOB`, `SLOT_FORBIDDEN_IMPORT`, `SLOT_DESTINATION` |
-| `templates/.oxlintrc.types.json.tmpl` | `.oxlintrc.types.json` | `SLOT_ALLOWED_THROW_TYPE` |
-| `templates/.oxlintrc.ratchet.json.tmpl` | `.oxlintrc.ratchet.json` | `SLOT_PLUGIN_PATH` |
-| `templates/guard-data.json.tmpl` | `scripts/guard-data.json` | Threshold keys and layer globs; see §8 and §13 |
-| `templates/coverage-floors.json.tmpl` | `scripts/baselines/coverage/coverage-floors.json` | `SLOT_MODULE_PATH`, project-decided floor numbers |
-| `templates/exemptions.json.tmpl` | `scripts/baselines/exemptions.json` | Registry entry shape; see §9 |
-| `templates/lint-edited-file.mjs.tmpl` | `scripts/tools/lint-edited-file.mjs` | `SLOT_SRC_GLOB`, `SLOT_TYPES_CONFIG`, `SLOT_MAX_OUTPUT_LINES` |
-| `templates/check-fast.mjs.tmpl` | `scripts/tools/check-fast.mjs` | `SLOT_SRC_ROOTS` |
-| `templates/check-full.mjs.tmpl` | `scripts/tools/check-full.mjs` | `SLOT_SRC_ROOTS` |
-| `templates/typecheck.mjs.tmpl` | `scripts/tools/typecheck.mjs` | `SLOT_TSC_PROJECT_NAME`, `SLOT_TSC_PROJECT_DIR`, `SLOT_TSC_CONFIG` |
-| `templates/.lintstagedrc.js.tmpl` | `.lintstagedrc.js` | `SLOT_PACKAGE_DIR`, `SLOT_TSC_PROJECT_NAME` |
-| `templates/oxlint-plugin/index.mjs.tmpl` | `scripts/oxlint-plugin/index.mjs` | `SLOT_PLUGIN_NAME`, `SLOT_RULE_ID`, `SLOT_RULE_MODULE` |
-| `templates/oxlint-plugin/example-rule.mjs.tmpl` | `scripts/oxlint-plugin/<rule>.mjs` | Rule body; fix hint mandatory |
-| `templates/oxlint-plugin/example-rule.test.mjs.tmpl` | `scripts/oxlint-plugin/<rule>.test.mjs` | Valid and invalid cases; test beside rule |
-| `templates/oxlint-plugin/fix-hints.mjs.tmpl` | `scripts/oxlint-plugin/fix-hints.mjs` | `SLOT_RULE_ID` per hint entry |
-| `templates/hooks/pre-commit.tmpl` | `.husky/pre-commit` | Calls `check-fast` |
-| `templates/hooks/pre-push.tmpl` | `.husky/pre-push` | Calls `check-full` |
-| `templates/ci/github-check.yml.tmpl` | OPTIONAL `.github/workflows/check.yml` | Calls `check-full`; installs only when the owner selects GitHub |
-| `templates/ci/gitlab-check.yml.tmpl` | OPTIONAL `.gitlab-ci.yml` | Calls `check-full`; installs only when the owner selects GitLab |
-| `templates/scripts/shared/baseline.mjs.tmpl` | `scripts/shared/baseline.mjs` | Shrink-only baseline plumbing for every script stage |
-| `templates/scripts/shared/metrics.mjs.tmpl` | `scripts/shared/metrics.mjs` | Approximate source metrics for the size stages |
-| `templates/scripts/shared/walk.mjs.tmpl` | `scripts/shared/walk.mjs` | File walking, guard-data loading, regex import scan |
-| `templates/scripts/consistency/check-consistency.mjs.tmpl` | `scripts/consistency/check-consistency.mjs` | Registry-driven checker over guard-data `consistency` rules |
-| `templates/scripts/structure/check-backend-structure.mjs.tmpl` | `scripts/structure/check-backend-structure.mjs` | Required dirs/files, fan-out, forbidden exports, cycles |
-| `templates/scripts/structure/check-frontend-structure.mjs.tmpl` | `scripts/structure/check-frontend-structure.mjs` | Feature shape, ui-closed consumers, token ledger, stories |
-| `templates/scripts/structure/check-schema-naming.mjs.tmpl` | `scripts/structure/check-schema-naming.mjs` | Vocabulary-driven schema naming (map/reserved/words/patterns) |
-| `templates/scripts/size/check-size-baselines.mjs.tmpl` | `scripts/size/check-size-baselines.mjs` | Per-target thresholds vs shrink-only baselines |
-| `templates/scripts/size/lint-metrics.mjs.tmpl` | `scripts/size/lint-metrics.mjs` | Staged-scope new/grown-only metric gate |
-| `templates/scripts/ratchet/check-ratchets.mjs.tmpl` | `scripts/ratchet/check-ratchets.mjs` | Escape-hatch pattern counts + jscpd duplication ratchet |
-| `templates/scripts/residue/check-residue.mjs.tmpl` | `scripts/residue/check-residue.mjs` | knip runner, allowlist staleness, counted-noise baseline |
-| `templates/scripts/residue/knip.json.tmpl` | `scripts/residue/knip.json` | `SLOT_ENTRY_GLOB`, `SLOT_PROJECT_GLOB`, `SLOT_KNIP_IGNORE_GLOB` |
-| `templates/scripts/residue/residue-allowlist.json.tmpl` | `scripts/residue/residue-allowlist.json` | `SLOT_ALLOWLIST_SECTION`, `SLOT_ALLOWLIST_KEY`, `SLOT_REASON_ONE_SENTENCE` |
-| `templates/.jscpd.json.tmpl` | `.jscpd.json` | `SLOT_JSCPD_MIN_LINES`, `SLOT_JSCPD_MIN_TOKENS`, `SLOT_JSCPD_THRESHOLD`, `SLOT_JSCPD_IGNORE_GLOB` |
-| `templates/scripts/security/check-lockfile-advisories.mjs.tmpl` | `scripts/security/check-lockfile-advisories.mjs` | Lockfile/advisory slots from guard-data `advisories` |
-| `templates/scripts/test-quality/check-coverage-floors.mjs.tmpl` | `scripts/test-quality/check-coverage-floors.mjs` | Summary/floors/exceptions slots from guard-data `coverageFloors` |
-| `templates/lint-tests-gate.oxlintrc.json.tmpl` | `scripts/test-quality/lint-tests-gate.oxlintrc.json` | `SLOT_TEST_GLOB`, `SLOT_ASSERT_FUNCTION_NAME`, `SLOT_GENERATED_GLOB` |
-| `templates/contract-tests/route-inventory.json.tmpl` | `scripts/contract-tests/route-inventory.json` | `SLOT_ROUTE_ID`, `SLOT_ROUTE_METHOD`, `SLOT_ROUTE_PATH`, `SLOT_GUARD_ID`, expectation slots |
-| `templates/contract-tests/route-guard.test.mjs.tmpl` | `scripts/contract-tests/route-guard.test.mjs` | `SLOT_LISTER_MODULE`, `SLOT_INVENTORY_ENV`, `SLOT_ROUTE_INVENTORY` |
+| Template file | Surface | Target path | Slot values |
+| --- | --- | --- | --- |
+| `templates/.oxfmtrc.json.tmpl` | shared | `.oxfmtrc.json` | `SLOT_IGNORE_PATTERN`, `SLOT_GENERATED_GLOB` |
+| `templates/.oxlintrc.json.tmpl` | shared | `.oxlintrc.json` | `SLOT_PLUGIN_PATH`, `SLOT_LAYER_GLOB`, `SLOT_FORBIDDEN_IMPORT`, `SLOT_DESTINATION` |
+| `templates/.oxlintrc.types.json.tmpl` | shared | `.oxlintrc.types.json` | `SLOT_ALLOWED_THROW_TYPE` |
+| `templates/.oxlintrc.ratchet.json.tmpl` | shared | `.oxlintrc.ratchet.json` | `SLOT_PLUGIN_PATH` |
+| `templates/guard-data.json.tmpl` | shared | `scripts/guard-data.json` | Threshold keys and layer globs; see §8 and §13 |
+| `templates/coverage-floors.json.tmpl` | shared | `scripts/baselines/coverage/coverage-floors.json` | `SLOT_MODULE_PATH`, project-decided floor numbers |
+| `templates/exemptions.json.tmpl` | shared | `scripts/baselines/exemptions.json` | Registry entry shape; see §9 |
+| `templates/lint-edited-file.mjs.tmpl` | shared | `scripts/tools/lint-edited-file.mjs` | `SLOT_SRC_GLOB`, `SLOT_TYPES_CONFIG`, `SLOT_MAX_OUTPUT_LINES` |
+| `templates/check-fast.mjs.tmpl` | shared | `scripts/tools/check-fast.mjs` | `SLOT_SRC_ROOTS` |
+| `templates/check-full.mjs.tmpl` | shared | `scripts/tools/check-full.mjs` | `SLOT_SRC_ROOTS` |
+| `templates/typecheck.mjs.tmpl` | shared | `scripts/tools/typecheck.mjs` | `SLOT_TSC_PROJECT_NAME`, `SLOT_TSC_PROJECT_DIR`, `SLOT_TSC_CONFIG` |
+| `templates/.lintstagedrc.js.tmpl` | shared | `.lintstagedrc.js` | `SLOT_PACKAGE_DIR`, `SLOT_TSC_PROJECT_NAME` |
+| `templates/oxlint-plugin/index.mjs.tmpl` | shared | `scripts/oxlint-plugin/index.mjs` | `SLOT_PLUGIN_NAME`, `SLOT_RULE_ID`, `SLOT_RULE_MODULE` |
+| `templates/oxlint-plugin/example-rule.mjs.tmpl` | shared | `scripts/oxlint-plugin/<rule>.mjs` | Rule body; fix hint mandatory |
+| `templates/oxlint-plugin/example-rule.test.mjs.tmpl` | shared | `scripts/oxlint-plugin/<rule>.test.mjs` | Valid and invalid cases; test beside rule |
+| `templates/oxlint-plugin/fix-hints.mjs.tmpl` | shared | `scripts/oxlint-plugin/fix-hints.mjs` | `SLOT_RULE_ID` per hint entry |
+| `templates/hooks/pre-commit.tmpl` | shared | `.husky/pre-commit` | Calls `check-fast` |
+| `templates/hooks/pre-push.tmpl` | shared | `.husky/pre-push` | Calls `check-full` |
+| `templates/ci/github-check.yml.tmpl` | shared | OPTIONAL `.github/workflows/check.yml` | Calls `check-full`; installs only when the owner selects GitHub |
+| `templates/ci/gitlab-check.yml.tmpl` | shared | OPTIONAL `.gitlab-ci.yml` | Calls `check-full`; installs only when the owner selects GitLab |
+| `templates/scripts/shared/baseline.mjs.tmpl` | shared | `scripts/shared/baseline.mjs` | Shrink-only baseline plumbing for every script stage |
+| `templates/scripts/shared/metrics.mjs.tmpl` | shared | `scripts/shared/metrics.mjs` | Approximate source metrics for the size stages |
+| `templates/scripts/shared/walk.mjs.tmpl` | shared | `scripts/shared/walk.mjs` | File walking, guard-data loading, regex import scan |
+| `templates/scripts/consistency/check-consistency.mjs.tmpl` | shared | `scripts/consistency/check-consistency.mjs` | Registry-driven checker over guard-data `consistency` rules |
+| `templates/scripts/structure/check-backend-structure.mjs.tmpl` | backend | `scripts/structure/check-backend-structure.mjs` | Required dirs/files, fan-out, forbidden exports, cycles |
+| `templates/scripts/structure/check-frontend-structure.mjs.tmpl` | frontend | `scripts/structure/check-frontend-structure.mjs` | Feature shape, ui-closed consumers, token ledger, stories |
+| `templates/scripts/structure/check-schema-naming.mjs.tmpl` | backend | `scripts/structure/check-schema-naming.mjs` | Vocabulary-driven schema naming (map/reserved/words/patterns) |
+| `templates/scripts/size/check-size-baselines.mjs.tmpl` | shared | `scripts/size/check-size-baselines.mjs` | Per-target thresholds vs shrink-only baselines |
+| `templates/scripts/size/lint-metrics.mjs.tmpl` | shared | `scripts/size/lint-metrics.mjs` | Staged-scope new/grown-only metric gate |
+| `templates/scripts/ratchet/check-ratchets.mjs.tmpl` | shared | `scripts/ratchet/check-ratchets.mjs` | Escape-hatch pattern counts + jscpd duplication ratchet |
+| `templates/scripts/residue/check-residue.mjs.tmpl` | shared | `scripts/residue/check-residue.mjs` | knip runner, allowlist staleness, counted-noise baseline |
+| `templates/scripts/residue/knip.json.tmpl` | shared | `scripts/residue/knip.json` | `SLOT_ENTRY_GLOB`, `SLOT_PROJECT_GLOB`, `SLOT_KNIP_IGNORE_GLOB` |
+| `templates/scripts/residue/residue-allowlist.json.tmpl` | shared | `scripts/residue/residue-allowlist.json` | `SLOT_ALLOWLIST_SECTION`, `SLOT_ALLOWLIST_KEY`, `SLOT_REASON_ONE_SENTENCE` |
+| `templates/.jscpd.json.tmpl` | shared | `.jscpd.json` | `SLOT_JSCPD_MIN_LINES`, `SLOT_JSCPD_MIN_TOKENS`, `SLOT_JSCPD_THRESHOLD`, `SLOT_JSCPD_IGNORE_GLOB` |
+| `templates/scripts/security/check-lockfile-advisories.mjs.tmpl` | shared | `scripts/security/check-lockfile-advisories.mjs` | Lockfile/advisory slots from guard-data `advisories` |
+| `templates/scripts/test-quality/check-coverage-floors.mjs.tmpl` | shared | `scripts/test-quality/check-coverage-floors.mjs` | Summary/floors/exceptions slots from guard-data `coverageFloors` |
+| `templates/lint-tests-gate.oxlintrc.json.tmpl` | shared | `scripts/test-quality/lint-tests-gate.oxlintrc.json` | `SLOT_TEST_GLOB`, `SLOT_ASSERT_FUNCTION_NAME`, `SLOT_GENERATED_GLOB` |
+| `templates/contract-tests/route-inventory.json.tmpl` | backend | `scripts/contract-tests/route-inventory.json` | `SLOT_ROUTE_ID`, `SLOT_ROUTE_METHOD`, `SLOT_ROUTE_PATH`, `SLOT_GUARD_ID`, expectation slots |
+| `templates/contract-tests/route-guard.test.mjs.tmpl` | backend | `scripts/contract-tests/route-guard.test.mjs` | `SLOT_LISTER_MODULE`, `SLOT_INVENTORY_ENV`, `SLOT_ROUTE_INVENTORY` |
 
 Placeholder rule: every `SLOT_` string in a template binds to a §13 slot or a §3 value source. Threshold numbers never appear as literals in templates. Numbers live in `guard-data.json` (§8). Template order follows the §4 ladder: stock config templates come first; the `oxlint-plugin/` templates are rung 3 and carry a LAST RESORT header.
 
