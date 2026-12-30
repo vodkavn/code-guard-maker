@@ -174,6 +174,17 @@ Required content:
 
 Evidence: entrypoint file paths, hook file paths, one sample stdin JSON record.
 
+Stage table (required deliverable, filled per stage in the generated project):
+
+| Stage | Scope (staged-files \| changed-packages \| full-repo) | Placement (edit-loop \| commit hook \| push hook/CI) | Budget (ms, from speedBudgets slots) | Measured (ms, cold run on target) |
+
+Rules:
+
+- The commit hook may contain a full-repo stage only when its measured duration on the target repo fits the commit budget, recorded in the table. Otherwise the stage moves to push placement or narrows to staged/changed scope.
+- Push hook placement is full-repo by definition. Network-dependent stages never enter the commit path.
+- Budgets are project slots (starting-point suggestions only; the project measures its own repo). A stage that blows its budget in the same build gets a placement/scope fix (staged scoping, changed-package restriction, batching, caching, parallelism, HEAD-diffing, fail-fast, timeouts, pinned binaries) before the build is claimed done — a slow commit hook is a halt condition.
+- Templates print per-stage durations: commit-path templates fail when a stage exceeds its budget; push-path templates warn against the push budget.
+
 Anti-patterns:
 
 - A hook calling a tool directly instead of the entrypoint.

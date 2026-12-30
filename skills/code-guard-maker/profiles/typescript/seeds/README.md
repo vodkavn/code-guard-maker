@@ -34,3 +34,4 @@ Surface tags: a seed whose surface is absent in the target guard-data (`surfaces
 2. Per seed: copy, run, compare exit and signature, revert.
 3. Per probe: copy, run, confirm exit 0, revert.
 4. Post-edit hook: feed a sample stdin JSON record `{"tool_input":{"file_path":"<seed copy path>"}}` to `lint-edited-file`; confirm exit 2 and output at or under the configured line cap; repeat on a probe copy; confirm exit 0.
+5. Timing: run `check-fast` and `check-full` timed on the clean tree (`/usr/bin/time -p node scripts/tools/check-fast.mjs` or the templates' stage-internal timers); record per-stage durations against the `speedBudgets` slots. Commit path over budget blocks sign-off until placement or scope changes.

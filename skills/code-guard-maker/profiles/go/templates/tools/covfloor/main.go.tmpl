@@ -1,0 +1,191 @@
+// LAST RESORT companion is not needed here: this is a rung-2 whole-repo checker skeleton.
+// Command covfloor holds each package to its coverage floor from a Go cover profile.
+//
+//	covfloor -profile <cover.out> -floors <coverage-floors.json> [-update]
+//
+// Check mode fails a package below its floor. Update mode raises recorded floors to
+// the measured values and refuses to lower any floor (defaultFloor included).
+// A missing profile or floors file is a fatal error, never a pass.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path"
+	"sort"
+	"strings"
+)
+
+type floorsFile struct {
+	DefaultFloor float64            `json:"defaultFloor"`
+	Floors       map[string]float64 `json:"floors"`
+	Exclude      []string           `json:"exclude"`
+}
+
+var errUsage = errors.New("usage: covfloor -profile <cover.out> -floors <coverage-floors.json> [-update]")
+
+func measuredByPackage(profilePath string, exclude []string) (map[string]float64, error) {
+	file, err := os.Open(profilePath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	type tally struct{ covered, total int }
+	packages := map[string]*tally{}
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "mode:") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 3 {
+			continue
+		}
+		loc := fields[0]
+		colon := strings.LastIndex(loc, ":")
+		if colon < 0 {
+			continue
+		}
+		pkg := path.Dir(loc[:colon])
+		skip := false
+		for _, pattern := range exclude {
+			if ok, _ := path.Match(pattern, pkg); ok {
+				skip = true
+			}
+		}
+		if skip {
+			continue
+		}
+		var stmts, count int
+		if _, err := fmt.Sscanf(fields[1], "%d", &stmts); err != nil {
+			continue
+		}
+		if _, err := fmt.Sscanf(fields[2], "%d", &count); err != nil {
+			continue
+		}
+		t := packages[pkg]
+		if t == nil {
+			t = &tally{}
+			packages[pkg] = t
+		}
+		t.total += stmts
+		if count > 0 {
+			t.covered += stmts
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for pkg, t := range packages {
+		if t.total > 0 {
+			out[pkg] = float64(t.covered) * 100 / float64(t.total)
+		}
+	}
+	return out, nil
+}
+
+func main() {
+	profile := flag.String("profile", "", "Go cover profile output")
+	floorsPath := flag.String("floors", "", "coverage floors JSON")
+	update := flag.Bool("update", false, "raise recorded floors to measured values; refuse lowering")
+	entries := flag.Bool("entries", false, "print recorded floors without a profile (fast-gate floor-entries stage)")
+	flag.Parse()
+	if *entries {
+		if *floorsPath == "" {
+			fmt.Fprintln(os.Stderr, errUsage)
+			os.Exit(2)
+		}
+		raw, err := os.ReadFile(*floorsPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "covfloor:", err)
+			os.Exit(2)
+		}
+		var floors floorsFile
+		if err := json.Unmarshal(raw, &floors); err != nil {
+			fmt.Fprintln(os.Stderr, "covfloor:", err)
+			os.Exit(2)
+		}
+		fmt.Printf("floor default %.1f%%\n", floors.DefaultFloor)
+		names := make([]string, 0, len(floors.Floors))
+		for pkg := range floors.Floors {
+			names = append(names, pkg)
+		}
+		sort.Strings(names)
+		for _, pkg := range names {
+			fmt.Printf("floor %s %.1f%%\n", pkg, floors.Floors[pkg])
+		}
+		return
+	}
+	if *profile == "" || *floorsPath == "" {
+		fmt.Fprintln(os.Stderr, errUsage)
+		os.Exit(2)
+	}
+	raw, err := os.ReadFile(*floorsPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "covfloor:", err)
+		os.Exit(2)
+	}
+	var floors floorsFile
+	if err := json.Unmarshal(raw, &floors); err != nil {
+		fmt.Fprintln(os.Stderr, "covfloor:", err)
+		os.Exit(2)
+	}
+	if floors.Floors == nil {
+		floors.Floors = map[string]float64{}
+	}
+	measured, err := measuredByPackage(*profile, floors.Exclude)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "covfloor:", err)
+		os.Exit(2)
+	}
+	if *update {
+		if err := writeRaised(*floorsPath, &floors, measured); err != nil {
+			fmt.Fprintln(os.Stderr, "covfloor:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	names := make([]string, 0, len(measured))
+	for pkg := range measured {
+		names = append(names, pkg)
+	}
+	sort.Strings(names)
+	failed := false
+	for _, pkg := range names {
+		floor := floors.DefaultFloor
+		if recorded, ok := floors.Floors[pkg]; ok {
+			floor = recorded
+		}
+		pct := measured[pkg]
+		if pct < floor {
+			fmt.Printf("FAIL %s: coverage %.1f%% is below floor %.1f%%: add the missing tests\n", pkg, pct, floor)
+			failed = true
+		}
+	}
+	if failed {
+		os.Exit(1)
+	}
+}
+
+func writeRaised(path string, floors *floorsFile, measured map[string]float64) error {
+	for pkg, pct := range measured {
+		if recorded, ok := floors.Floors[pkg]; ok && pct < recorded {
+			return fmt.Errorf("refusing to lower floor for %s: %.1f%% -> %.1f%%", pkg, recorded, pct)
+		}
+		rounded := float64(int(pct*10)) / 10
+		if recorded, ok := floors.Floors[pkg]; !ok || rounded > recorded {
+			floors.Floors[pkg] = rounded
+		}
+	}
+	out, err := json.MarshalIndent(floors, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(out, '\n'), 0o644)
+}

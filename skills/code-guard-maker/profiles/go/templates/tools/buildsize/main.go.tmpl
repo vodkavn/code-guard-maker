@@ -1,0 +1,128 @@
+// Command buildsize checks what one binary links against its layout entry
+// (Makefile lint-functions / build-size inputs, rung-2 whole-repo stage).
+//
+//	buildsize -function <name> -layout <layout.json> -packages <go list output> [-symbols <go tool nm output>]
+//
+// The packages input is `go list -deps` output with one package per line:
+// "ImportPath Name ModulePath ImportsCSV". The symbols input (optional) is
+// `go tool nm -size` output: "size type symbol". Checks:
+//   - a linked import path under the function's mustNotLink prefixes fails;
+//   - a symbol named under mustNotLinkSymbols fails (needs -symbols).
+//
+// Documented approximation: mustNotLink matches import-path prefixes, and the
+// symbol check is a name match. Transitive rationale (which import chain brings
+// a forbidden package in) is reported only at package granularity.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+)
+
+type layoutFile struct {
+	Functions struct {
+		Binaries map[string]struct {
+			MustNotLink        []string `json:"mustNotLink"`
+			MustNotLinkSymbols []string `json:"mustNotLinkSymbols"`
+		} `json:"binaries"`
+	} `json:"functions"`
+}
+
+var errUsage = errors.New("usage: buildsize -function <name> -layout <layout.json> -packages <file> [-symbols <file>]")
+
+func linkedPackages(path string) ([]string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	var linked []string
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) > 0 {
+			linked = append(linked, fields[0])
+		}
+	}
+	return linked, scanner.Err()
+}
+
+func linkedSymbols(path string) (map[string]bool, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	symbols := map[string]bool{}
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) >= 3 {
+			symbols[fields[2]] = true
+		}
+	}
+	return symbols, scanner.Err()
+}
+
+func main() {
+	fn := flag.String("function", "", "function (binary) name from layout functions.binaries")
+	layoutPath := flag.String("layout", "", "layout.json path")
+	packagesPath := flag.String("packages", "", "go list output file")
+	symbolsPath := flag.String("symbols", "", "optional go tool nm -size output file")
+	flag.Parse()
+	if *fn == "" || *layoutPath == "" || *packagesPath == "" {
+		fmt.Fprintln(os.Stderr, errUsage)
+		os.Exit(2)
+	}
+	raw, err := os.ReadFile(*layoutPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "buildsize:", err)
+		os.Exit(2)
+	}
+	var layout layoutFile
+	if err := json.Unmarshal(raw, &layout); err != nil {
+		fmt.Fprintln(os.Stderr, "buildsize:", err)
+		os.Exit(2)
+	}
+	entry, ok := layout.Functions.Binaries[*fn]
+	if !ok {
+		fmt.Fprintf(os.Stderr, "buildsize: no entry under functions.binaries for %q\n", *fn)
+		os.Exit(1)
+	}
+	linked, err := linkedPackages(*packagesPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "buildsize:", err)
+		os.Exit(2)
+	}
+	failed := false
+	for _, pkg := range linked {
+		for _, prefix := range entry.MustNotLink {
+			if pkg == prefix || strings.HasPrefix(pkg, prefix) {
+				fmt.Printf("FAIL %s: function %s links forbidden package %s (mustNotLink %s)\n", pkg, *fn, pkg, prefix)
+				failed = true
+			}
+		}
+	}
+	if *symbolsPath != "" {
+		symbols, err := linkedSymbols(*symbolsPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "buildsize:", err)
+			os.Exit(2)
+		}
+		for _, symbol := range entry.MustNotLinkSymbols {
+			if symbols[symbol] {
+				fmt.Printf("FAIL %s: function %s links forbidden symbol %s\n", symbol, *fn, symbol)
+				failed = true
+			}
+		}
+	}
+	if failed {
+		os.Exit(1)
+	}
+	fmt.Printf("buildsize: %s ok (%d linked packages checked)\n", *fn, len(linked))
+}

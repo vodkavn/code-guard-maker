@@ -1,4 +1,8 @@
 #!/usr/bin/env sh
+# Commit path: staged scope only (lint-metrics --staged + lint-staged format/lint/tc
+# on staged files). Whole-repo stages live in pre-push (check-full). A full-repo
+# stage joins this hook only when measured inside the commit speed budget
+# (guard-data speedBudgets; PROFILE.md section 10 stage table).
 set -e
 
 node scripts/tools/check-fast.mjs

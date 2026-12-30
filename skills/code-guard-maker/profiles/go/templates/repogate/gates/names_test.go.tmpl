@@ -1,0 +1,54 @@
+// Worked-gate test (rung 2): names gate over a temp-tree fixture with testdata layout.
+// Copy to tools/repogate/names_test.go, strip the .tmpl suffix.
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func writeFixture(t *testing.T, root, rel, content string) {
+	t.Helper()
+	path := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNamesGateFixtures(t *testing.T) {
+	// Not parallel: newWalker resolves the layout by walking up from root.
+	root := t.TempDir()
+	writeFixture(t, root, "tools/layout.json", `{
+  "goModule": "SLOT_GO_MODULE",
+  "fileNamePattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*\\.go$",
+  "packageNameRules": {"banned": ["SLOT_BANNED_PACKAGE"], "bannedReason": "SLOT_BANNED_REASON"},
+  "schemaNaming": {"schemaPath": "schema.prisma", "vocabulary": "vocab.txt", "reservedWords": ["SLOT_RESERVED_WORD"], "glossaryWords": ["id"]}
+}`)
+	writeFixture(t, root, "vocab.txt", "name\n")
+	writeFixture(t, root, "schema.prisma", "model SlotSeedWidget {\n  id Int @id\n  zetaName String\n  @@map(\"wrong_name\")\n}\n")
+	writeFixture(t, root, "BadName.go", "package SLOT_BANNED_PACKAGE\n")
+	writeFixture(t, root, "good_name.go", "package goodname\n")
+
+	w, err := newWalker(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.walk(); err != nil {
+		t.Fatal(err)
+	}
+	found := namesGate(w)
+	joined := ""
+	for _, f := range found {
+		joined += f.String() + "\n"
+	}
+	for _, want := range []string{"BadName.go", "SLOT_BANNED_PACKAGE", "@@map must be", "unknown word"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("names gate output missing %q:\n%s", want, joined)
+		}
+	}
+}

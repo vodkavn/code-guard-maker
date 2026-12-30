@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Runs the guard tools' own test suites (analyzers, whole-repo gates, covfloor,
+# plant, buildsize) plus any script-level tests the target keeps under scripts/.
+# Copy to scripts/test-scripts.sh in the target project, strip the .tmpl suffix.
+# Usage: scripts/test-scripts.sh
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+packages=${SLOT_GUARD_TOOL_PACKAGES:-./tools/...}
+echo "test-scripts: go test $packages"
+go test $packages
+
+# Target-owned script tests live in throwaway repositories by the target's own
+# harness; when the target provides one, it runs here as the SLOT_SCRIPT_TESTS
+# command (already shell-quoted by the target Makefile if needed).
+if [ -n "${SLOT_SCRIPT_TESTS:-}" ]; then
+  echo "test-scripts: $SLOT_SCRIPT_TESTS"
+  eval "$SLOT_SCRIPT_TESTS"
+fi

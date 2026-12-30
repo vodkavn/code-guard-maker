@@ -1,0 +1,138 @@
+// Whole-repo walker (rung 2): shared tree walk, Go parsing, and layout loading
+// for every repogate gate. Copy to tools/repogate/walk.go, strip the .tmpl suffix.
+// A finding prints as path:line: gate: what is wrong: what to do (main.go).
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const layoutPath = "SLOT_LAYOUT_PATH"
+
+type repoLayout struct {
+	GoModule        string   `json:"goModule"`
+	LintedBuildTags []string `json:"lintedBuildTags"`
+	FileNamePattern string   `json:"fileNamePattern"`
+	PackageNameRules struct {
+		Banned         []string `json:"banned"`
+		BannedReason   string   `json:"bannedReason"`
+		StandardLibrary []string `json:"standardLibrary"`
+	} `json:"packageNameRules"`
+	SchemaNaming struct {
+		SchemaPath    string   `json:"schemaPath"`
+		Vocabulary    string   `json:"vocabulary"`
+		ReservedWords []string `json:"reservedWords"`
+		GlossaryWords []string `json:"glossaryWords"`
+	} `json:"schemaNaming"`
+	LintExemptions struct {
+		Entries []struct {
+			Rule   string `json:"rule"`
+			Path   string `json:"path"`
+			What   string `json:"what"`
+			Reason string `json:"reason"`
+			Owner  string `json:"owner"`
+			Expiry string `json:"expiry"`
+		} `json:"entries"`
+	} `json:"lintExemptions"`
+}
+
+type parsedFile struct {
+	path    string
+	pkgName string
+	file    *ast.File
+	fset    *token.FileSet
+}
+
+type walker struct {
+	root   string
+	layout *repoLayout
+	files  []parsedFile
+}
+
+type gateFunc func(w *walker) []finding
+
+func loadRepoLayout(root string) (*repoLayout, error) {
+	dir, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		candidate := filepath.Join(dir, layoutPath)
+		if _, err := os.Stat(candidate); err == nil {
+			raw, err := os.ReadFile(candidate)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", candidate, err)
+			}
+			var decoded repoLayout
+			if err := json.Unmarshal(raw, &decoded); err != nil {
+				return nil, fmt.Errorf("%s: %w", candidate, err)
+			}
+			return &decoded, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return nil, fmt.Errorf("%s not found from %s", layoutPath, root)
+		}
+		dir = parent
+	}
+}
+
+func newWalker(root string) (*walker, error) {
+	layout, err := loadRepoLayout(root)
+	if err != nil {
+		return nil, err
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	return &walker{root: absRoot, layout: layout}, nil
+}
+
+func (w *walker) walk() error {
+	fset := token.NewFileSet()
+	return filepath.WalkDir(w.root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			switch entry.Name() {
+			case "vendor", ".git", "node_modules":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(entry.Name(), ".go") {
+			return nil
+		}
+		parsed, parseErr := parser.ParseFile(fset, path, nil, parser.ParseComments)
+		if parseErr != nil {
+			return fmt.Errorf("%s: %w", path, parseErr)
+		}
+		rel, relErr := filepath.Rel(w.root, path)
+		if relErr != nil {
+			rel = path
+		}
+		w.files = append(w.files, parsedFile{
+			path:    filepath.ToSlash(rel),
+			pkgName: parsed.Name.Name,
+			file:    parsed,
+			fset:    fset,
+		})
+		return nil
+	})
+}
+
+func (w *walker) lineOf(file *ast.File, pos token.Pos) int {
+	// The FileSet is shared across parsed files; Position resolves any pos.
+	_ = file
+	return w.fset.Position(pos).Line
+}

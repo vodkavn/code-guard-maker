@@ -17,7 +17,13 @@ const DATA_PATH = "scripts/guard-data.json";
 function loadSurfaces() {
   if (!existsSync(DATA_PATH)) throw new Error(`guard data not found: ${DATA_PATH} (fail closed)`);
   const data = JSON.parse(readFileSync(DATA_PATH, "utf8"));
-  return { backend: data.surfaces?.backend === true, frontend: data.surfaces?.frontend === true };
+  const push = Number(data.speedBudgets?.pushMs);
+  return {
+    backend: data.surfaces?.backend === true,
+    frontend: data.surfaces?.frontend === true,
+    pushMs: Number.isFinite(push) ? push : Infinity,
+    perStageMs: data.speedBudgets?.perStageMs ?? {},
+  };
 }
 
 function runStage(command, args) {
@@ -55,13 +61,26 @@ try {
   process.exit(2);
 }
 
+let totalMs = 0;
 for (const stage of STAGES) {
   if (stage.surface !== "shared" && surfaces[stage.surface] !== true) {
     console.log(`SKIP ${stage.name} (no ${stage.surface} surface)`);
     continue;
   }
-  if (!stage.run()) {
+  const started = Date.now();
+  const passed = stage.run();
+  const tookMs = Date.now() - started;
+  totalMs += tookMs;
+  const budgetRaw = Number(surfaces.perStageMs[stage.name] ?? surfaces.pushMs);
+  const budgetMs = Number.isFinite(budgetRaw) ? budgetRaw : Infinity;
+  const verdict = tookMs > budgetMs ? `OVER PUSH BUDGET (>${budgetMs}ms)` : "ok";
+  console.log(`check-full: ${stage.name} scope=full-repo ${tookMs}ms budget=${budgetMs === Infinity ? "none" : `${budgetMs}ms`} ${verdict}`);
+  if (!passed) {
     console.error(`check-full: stage ${stage.name} failed`);
     process.exit(1);
   }
+  if (tookMs > budgetMs) {
+    console.error(`check-full: warning: stage ${stage.name} exceeded its push budget; profile the stage (batching, cache, parallelism) in the same build`);
+  }
 }
+console.log(`check-full: total ${totalMs}ms push-budget=${surfaces.pushMs === Infinity ? "none" : `${surfaces.pushMs}ms`}`);

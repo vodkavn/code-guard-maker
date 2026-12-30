@@ -1,0 +1,136 @@
+// LAST RESORT support (rung 3): shared layout loader for every analyzer.
+// Copy to tools/erplint/layout.go in the target project, strip the .tmpl suffix.
+// One canonical data file (tools/layout.json shape) feeds all analyzers; a
+// missing or malformed file is fatal with its path — never a silent skip.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// layoutPath is the canonical data file, searched upward from the working dir.
+const layoutPath = "SLOT_LAYOUT_PATH"
+
+var errNoLayout = errors.New(layoutPath + " not found in the working directory or any parent")
+
+type layout struct {
+	GoModule           string `json:"goModule"`
+	Modules            map[string]string `json:"modules"`
+	LintedBuildTags    []string `json:"lintedBuildTags"`
+	Layers             []layer  `json:"layers"`
+	ForbiddenImports   []struct {
+		ID             string   `json:"id"`
+		Packages       []string `json:"packages"`
+		ForbiddenIn    []string `json:"forbiddenIn"`
+		AllowedInShared []string `json:"allowedInShared"`
+		Reason         string   `json:"reason"`
+		EnforcedBy     string   `json:"enforcedBy"`
+	} `json:"forbiddenImports"`
+	LintExemptions struct {
+		Entries []struct {
+			Rule   string `json:"rule"`
+			Path   string `json:"path"`
+			What   string `json:"what"`
+			Reason string `json:"reason"`
+			Owner  string `json:"owner"`
+			Expiry string `json:"expiry"`
+		} `json:"entries"`
+	} `json:"lintExemptions"`
+	SubPackageExceptions []subPackageException `json:"subPackageExceptions"`
+	PackageNameRules     packageNameRules      `json:"packageNameRules"`
+	GoroutineAllowlist   []string              `json:"goroutineAllowlist"`
+	PaginationOwners     struct {
+		Packages []string `json:"packages"`
+	} `json:"paginationOwners"`
+	CJKAllowedPackages struct {
+		Packages []struct {
+			Path string `json:"path"`
+		} `json:"packages"`
+	} `json:"cjkAllowedPackages"`
+	ModuleDependencies map[string]struct {
+		Imports []string `json:"imports"`
+	} `json:"moduleDependencies"`
+	Functions struct {
+		Binaries map[string]struct {
+			MustNotLink        []string `json:"mustNotLink"`
+			MustNotLinkSymbols []string `json:"mustNotLinkSymbols"`
+		} `json:"binaries"`
+	} `json:"functions"`
+	ClockPackage string `json:"clockPackage"`
+}
+
+type layer struct {
+	ID        string   `json:"id"`
+	Path      string   `json:"path"`
+	MayImport []string `json:"mayImport"`
+	TestOnly  bool     `json:"testOnly"`
+}
+
+type subPackageException struct {
+	Path   string   `json:"path"`
+	Reason string   `json:"reason"`
+	Imports []string `json:"imports"`
+}
+
+type packageNameRules struct {
+	Banned                []string `json:"banned"`
+	BannedReason          string   `json:"bannedReason"`
+	StandardLibrary       []string `json:"standardLibrary"`
+	StandardLibraryReason string   `json:"standardLibraryReason"`
+}
+
+// layoutLoader is the wiring shape analyzers receive from the registry in main.go.
+type layoutLoader func() (*layout, error)
+
+func findLayoutFile(startDir string) (string, error) {
+	dir, err := filepath.Abs(startDir)
+	if err != nil {
+		return "", err
+	}
+	for {
+		candidate := filepath.Join(dir, layoutPath)
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", errNoLayout
+		}
+		dir = parent
+	}
+}
+
+func loadLayoutFrom(path string) (*layout, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	var decoded layout
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return &decoded, nil
+}
+
+func loadLayout() (*layout, error) {
+	path, err := findLayoutFile(".")
+	if err != nil {
+		return nil, err
+	}
+	return loadLayoutFrom(path)
+}
+
+// mustLoadLayout is the fail-closed entry point for analyzer registration.
+func mustLoadLayout() layoutLoader {
+	cached, err := loadLayout()
+	return func() (*layout, error) {
+		if err != nil {
+			return nil, err
+		}
+		return cached, nil
+	}
+}

@@ -1,0 +1,174 @@
+// Worked whole-repo gate (rung 2): file names, package-name rules from layout
+// data, and schema-naming vocabulary checks. Copy to tools/repogate/names.go
+// (same package main as main.go and walk.go), strip the .tmpl suffix.
+// Data inputs: layout.json keys packageNameRules, fileNamePattern, schemaNaming.
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+var defaultFileNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*\.go$`)
+
+func namesGate(w *walker) []finding {
+	var found []finding
+	pattern := defaultFileNamePattern
+	if w.layout.FileNamePattern != "" {
+		if compiled, err := regexp.Compile(w.layout.FileNamePattern); err == nil {
+			pattern = compiled
+		}
+	}
+	banned := map[string]bool{}
+	for _, name := range w.layout.PackageNameRules.Banned {
+		banned[name] = true
+	}
+	for _, parsed := range w.files {
+		base := filepath.Base(parsed.path)
+		if !pattern.MatchString(base) {
+			found = append(found, finding{
+				file: parsed.path, line: 1, gate: "names",
+				message: "file name does not match the layout file-name pattern: rename to snake_case .go (see layout fileNamePattern)",
+			})
+		}
+		if banned[parsed.pkgName] {
+			found = append(found, finding{
+				file: parsed.path, line: 1, gate: "names",
+				message: "package name " + parsed.pkgName + " is banned by layout packageNameRules: " + w.layout.PackageNameRules.BannedReason,
+			})
+		}
+	}
+	found = append(found, schemaNamingFindings(w)...)
+	return found
+}
+
+var modelBlock = regexp.MustCompile(`(?m)^(model|enum)\s+(\w+)\s*\{([\s\S]*?)^\}`)
+var mapValue = regexp.MustCompile(`@@map\(\s*"([^"]+)"\s*\)`)
+
+func snakeName(name string) string {
+	var out []rune
+	runes := []rune(name)
+	for i, r := range runes {
+		if r >= 'A' && r <= 'Z' && i > 0 && runes[i-1] >= 'a' && runes[i-1] <= 'z' {
+			out = append(out, '_')
+		}
+		if r >= 'A' && r <= 'Z' {
+			out = append(out, r-'A'+'a')
+		} else {
+			out = append(out, r)
+		}
+	}
+	return string(out)
+}
+
+func wordTokens(name string) []string {
+	replaced := strings.NewReplacer("_", " ").Replace(name)
+	var tokens []string
+	var current []rune
+	flush := func() {
+		if len(current) > 0 {
+			tokens = append(tokens, strings.ToLower(string(current)))
+			current = nil
+		}
+	}
+	runes := []rune(replaced)
+	for i, r := range runes {
+		switch {
+		case r == ' ':
+			flush()
+		case r >= 'A' && r <= 'Z' && i > 0 && runes[i-1] >= 'a' && runes[i-1] <= 'z':
+			flush()
+			current = append(current, r)
+		default:
+			current = append(current, r)
+		}
+	}
+	flush()
+	return tokens
+}
+
+func schemaNamingFindings(w *walker) []finding {
+	cfg := w.layout.SchemaNaming
+	if cfg.SchemaPath == "" {
+		return nil
+	}
+	schemaText, err := os.ReadFile(filepath.Join(w.root, cfg.SchemaPath))
+	if err != nil {
+		return []finding{{
+			file: cfg.SchemaPath, line: 1, gate: "names",
+			message: "schema file from layout schemaNaming.schemaPath is missing: restore it or fix the layout path",
+		}}
+	}
+	known := map[string]bool{}
+	if cfg.Vocabulary != "" {
+		vocabText, err := os.ReadFile(filepath.Join(w.root, cfg.Vocabulary))
+		if err != nil {
+			return []finding{{
+				file: cfg.Vocabulary, line: 1, gate: "names",
+				message: "vocabulary file from layout schemaNaming.vocabulary is missing (fail closed): restore it or fix the layout path",
+			}}
+		}
+		for _, line := range strings.Split(string(vocabText), "\n") {
+			word := strings.TrimSpace(line)
+			if word != "" && !strings.HasPrefix(word, "#") {
+				known[strings.ToLower(word)] = true
+			}
+		}
+	}
+	for _, word := range cfg.GlossaryWords {
+		known[strings.ToLower(word)] = true
+	}
+	reserved := map[string]bool{}
+	for _, word := range cfg.ReservedWords {
+		reserved[strings.ToLower(word)] = true
+	}
+	var found []finding
+	for _, match := range modelBlock.FindAllStringSubmatch(string(schemaText), -1) {
+		kind, name, body := match[1], match[2], match[3]
+		line := 1 + strings.Count(string(schemaText)[:strings.Index(string(schemaText), match[0])], "\n")
+		if reserved[strings.ToLower(name)] {
+			found = append(found, finding{
+				file: cfg.SchemaPath, line: line, gate: "names",
+				message: kind + " " + name + " uses a reserved word from layout schemaNaming.reservedWords: rename it",
+			})
+		}
+		if mapMatch := mapValue.FindStringSubmatch(body); mapMatch != nil {
+			if want := snakeName(name); mapMatch[1] != want {
+				found = append(found, finding{
+					file: cfg.SchemaPath, line: line, gate: "names",
+					message: kind + " " + name + ": @@map must be \"" + want + "\": set @@map to the snake_case name",
+				})
+			}
+		}
+		for _, fieldLine := range strings.Split(body, "\n") {
+			fields := strings.Fields(strings.TrimSpace(fieldLine))
+			if len(fields) == 0 || strings.HasPrefix(fields[0], "@@") || strings.HasPrefix(fields[0], "//") {
+				continue
+			}
+			var unknown []string
+			for _, token := range wordTokens(fields[0]) {
+				if token != "" && !isDigits(token) && !known[token] {
+					unknown = append(unknown, token)
+				}
+			}
+			if len(unknown) > 0 {
+				found = append(found, finding{
+					file: cfg.SchemaPath, line: line, gate: "names",
+					message: "field " + name + "." + fields[0] + " uses unknown word(s) " + strings.Join(unknown, ", ") + ": add the word to the vocabulary file in the same change or rename the field",
+				})
+			}
+		}
+	}
+	return found
+}
+
+func isDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return len(s) > 0
+}

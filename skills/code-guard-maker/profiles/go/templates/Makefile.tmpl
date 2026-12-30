@@ -5,48 +5,115 @@ SHELL := bash
 GO ?= go
 GOLANGCI := scripts/lint-tool.sh golangci-lint
 ERPLINT := scripts/lint-tool.sh erplint
+GOVULNCHECK := $(GO) tool -modfile=tools/SLOT_GOVULNCHECK_MODULE govulncheck
+DEADCODE := $(GO) tool -modfile=tools/SLOT_DEADCODE_MODULE deadcode
 GEN_DIRS := SLOT_GENERATED_DIR
+COVER_PROFILE := build/cover.out
+COVER_FLOORS := tools/coverage-floors.json
+LINT_TAGS := SLOT_BUILD_TAG
+FUNCTIONS := SLOT_FUNCTION_NAME
 
-.PHONY: fmt fmt-check lint lint-erp lint-repo gen-drift check-fast check-full list-exemptions lint-edited-file
+.PHONY: fmt fmt-check lint lint-erp lint-functions lint-repo gen-drift vuln deadcode test test-scripts judge cover-floors cover-update plant check-test check-fast check-full list-exemptions lint-edited-file
 
 fmt:
 	$(GOLANGCI) fmt
 
+# Hook class: push-full (format check; also reachable from commit via lint-edited-file format pass)
 fmt-check:
 	$(GOLANGCI) fmt --diff
 
+# Hook class: push-full
 lint-erp:
-	GOFLAGS=-tags=SLOT_BUILD_TAG $(ERPLINT) ./...
+	GOFLAGS=-tags=$(LINT_TAGS) $(ERPLINT) ./...
 
+# Hook class: push-full
 lint: lint-erp
 	$(GO) mod tidy -diff
 	$(GOLANGCI) config verify
 	$(GOLANGCI) run --allow-serial-runners ./...
 
+# Hook class: push-full (go list deps per function; measured-cheap exception for commit only when recorded in the stage table)
+lint-functions:
+	@mkdir -p build/bin
+	@$(GO) build -o build/bin/buildsize ./tools/buildsize
+	@status=0; for function in $(FUNCTIONS); do \
+		mkdir -p build/$$function; \
+		$(GO) list -deps -f '{{.ImportPath}} {{.Name}} {{with .Module}}{{.Path}}{{else}}-{{end}} {{join .Imports ","}}' ./cmd/$$function > build/$$function/packages.txt; \
+		build/bin/buildsize -function $$function -layout tools/layout.json -packages build/$$function/packages.txt || status=1; \
+	done; exit $$status
+
+# Hook class: push-full
 lint-repo:
 	$(GO) run ./tools/repogate all
 
+# Hook class: push-full
 gen-drift:
 	scripts/gen-drift.sh $(GEN_DIRS)
 	git diff --exit-code -- $(GEN_DIRS)
+	@test -z "$$(git ls-files --others --exclude-standard -- $(GEN_DIRS))" || { echo "gen-drift: untracked generated files"; exit 1; }
 
-list-exemptions:
-	@$(GO) run ./tools/repogate list-exemptions
-
-lint-edited-file:
-	@scripts/lint-edited-file.sh $(ARGS)
-
-check-fast:
-	@status=0; \
-	$(MAKE) --no-print-directory gen-drift-fast || status=1; \
-	$(MAKE) --no-print-directory fmt-check lint || status=1; \
-	exit $$status
-
+# Hook class: commit-staged (generated dirs only; measured-cheap condition in PROFILE section 7)
 gen-drift-fast:
 	@scripts/gen-drift.sh $(GEN_DIRS)
 
+# Hook class: push-full (network-dependent, never commit)
+vuln:
+	$(GOVULNCHECK) ./...
+
+# Hook class: push-full
+deadcode:
+	@dead="$$(GOGC=200 $(DEADCODE) -test -tags $(LINT_TAGS) ./...)"; test -z "$$dead" || { echo "$$dead"; echo "deadcode: nothing reaches these functions, the tests included: delete each one, or add its caller in the same change"; exit 1; }
+
+# Hook class: push-full (compiles tests)
+test:
+	@mkdir -p build
+	scripts/judge-tests.sh $(GO) test -race -shuffle=on -count=1 -timeout 10m -coverprofile=$(COVER_PROFILE) ./...
+
+# Hook class: push-full
+cover-floors:
+	@mkdir -p build; $(GO) run ./tools/covfloor -profile $(COVER_PROFILE) -floors $(COVER_FLOORS)
+
+# Hook class: push-full (never a hook)
+cover-update:
+	$(MAKE) --no-print-directory test
+	@$(GO) run ./tools/covfloor -profile $(COVER_PROFILE) -floors $(COVER_FLOORS) -update
+
+# Hook class: push-full
+check-test:
+	$(MAKE) --no-print-directory test
+	$(MAKE) --no-print-directory cover-floors
+
+# Hook class: commit-staged (profile-free floor listing)
+floor-entries:
+	@$(GO) run ./tools/covfloor -floors $(COVER_FLOORS) -entries
+
+# Hook class: push-full (conditional in fast only when script files changed)
+test-scripts:
+	@scripts/test-scripts.sh
+
+# Hook class: push-full (fault planting, never commit)
+plant:
+	@mkdir -p build/bin && $(GO) build -o build/bin/plant ./tools/plant
+	@build/bin/plant -root . $(FLAGS) $(FAULTS)
+
+# Hook class: manual (read-only listing)
+list-exemptions:
+	@$(GO) run ./tools/repogate list-exemptions
+
+# Hook class: commit-staged (edit-loop batching over edited packages)
+lint-edited-file:
+	@scripts/lint-edited-file.sh $(ARGS)
+
+# Hook class: commit-staged (commit path: gen-drift-fast + fmt-check + lint-repo entry check + floor-entries; deepen only with measured budget evidence)
+check-fast:
+	@status=0; \
+	$(MAKE) --no-print-directory gen-drift-fast || status=1; \
+	$(MAKE) --no-print-directory -k fmt-check lint-repo floor-entries || status=1; \
+	exit $$status
+
+# Hook class: push-full (push path: every stage whole-repo)
 check-full:
 	@status=0; \
 	$(MAKE) --no-print-directory gen-drift || status=1; \
-	$(MAKE) --no-print-directory -k lint lint-repo || status=1; \
+	$(MAKE) --no-print-directory -k check-test deadcode lint lint-erp vuln fmt-check lint-functions lint-repo test-scripts || status=1; \
 	exit $$status

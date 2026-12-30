@@ -1,8 +1,10 @@
 // Whole-repo gate skeleton (rung 2 of PROFILE.md section 4): facts no single package exhibits.
 // A finding prints as path:line: gate: what is wrong: what to do; any finding exits 1.
+// Copy to tools/repogate/main.go, keep walk.go and names.go beside it, strip .tmpl.
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 )
@@ -23,22 +25,41 @@ func (f finding) String() string {
 }
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: repogate <gate>|all|list-exemptions")
+	root := flag.String("root", ".", "repository root")
+	flag.Parse()
+	if flag.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: repogate [-root dir] names|SLOT_GATE_NAME|all|list-exemptions")
 		os.Exit(2)
 	}
-	gates := map[string]func() []finding{
+	w, err := newWalker(*root)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "repogate:", err)
+		os.Exit(2)
+	}
+	gates := map[string]gateFunc{
+		"names":          namesGate,
 		"SLOT_GATE_NAME": SLOT_GATE_FUNC,
 	}
-	var found []finding
-	if os.Args[1] == "all" {
-		for _, run := range gates {
-			found = append(found, run()...)
+	name := flag.Arg(0)
+	if name == "list-exemptions" {
+		for _, entry := range w.layout.LintExemptions.Entries {
+			fmt.Printf("%s %s: %s (reason: %s)\n", entry.Rule, entry.Path, entry.What, entry.Reason)
 		}
-	} else if run, ok := gates[os.Args[1]]; ok {
-		found = run()
+		return
+	}
+	if err := w.walk(); err != nil {
+		fmt.Fprintln(os.Stderr, "repogate:", err)
+		os.Exit(2)
+	}
+	var found []finding
+	if name == "all" {
+		for _, run := range gates {
+			found = append(found, run(w)...)
+		}
+	} else if run, ok := gates[name]; ok {
+		found = run(w)
 	} else {
-		fmt.Fprintln(os.Stderr, "repogate: unknown gate", os.Args[1])
+		fmt.Fprintln(os.Stderr, "repogate: unknown gate", name)
 		os.Exit(2)
 	}
 	failed := false

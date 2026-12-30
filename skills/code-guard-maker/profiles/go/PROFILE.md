@@ -59,26 +59,41 @@ Explicit statement: toolchain claims in this profile rest on the workspace files
 
 Install rule for every row: copy the template into the target project, strip the `.tmpl` suffix, replace every `SLOT_` value. A template with a live config name never sits inside this skill repo.
 
-| Template file | Target path | Slot values |
-| --- | --- | --- |
-| `templates/.golangci.yml.tmpl` | `.golangci.yml` | `SLOT_MODULE_PATH`, `SLOT_BUILD_TAG`, `SLOT_GOCYCLO_MIN`, `SLOT_DUPL_THRESHOLD`, `SLOT_FILE_MAX`, `SLOT_ARG_LIMIT`, `SLOT_NESTING_LIMIT`, `SLOT_FORBIDDEN_CALL`, `SLOT_FORBIDDEN_MESSAGE`, `SLOT_BANNED_PACKAGE`, `SLOT_BANNED_DESC`, `SLOT_LAYER_PACKAGE_GLOB` |
-| `templates/layout.json.tmpl` | `tools/layout.json` | `SLOT_GO_MODULE`, `SLOT_LAYER_ID`, `SLOT_LAYER_PATH`, `SLOT_ALLOWED_LAYER_ID`, `SLOT_PACKAGE_PATH`, `SLOT_MAX_FILES`, `SLOT_MAX_LINES`, `SLOT_MAX_TEST_FILES`, `SLOT_GENERATED_DIR`, `SLOT_CLOCK_PACKAGE` |
-| `templates/coverage-floors.json.tmpl` | `tools/coverage-floors.json` | `SLOT_PACKAGE_PATH`, `SLOT_DEFAULT_FLOOR`, `SLOT_PACKAGE_FLOOR` |
-| `templates/tools/golangci-lint.mod.tmpl` | `tools/golangci-lint.mod` | `SLOT_GOLANGCI_VERSION` |
-| `templates/scripts/lint-tool.sh.tmpl` | `scripts/lint-tool.sh` | Hash-named binary runner skeleton (§10) |
-| `templates/scripts/lint-edited-file.sh.tmpl` | `scripts/lint-edited-file.sh` | `SLOT_MAX_OUTPUT_LINES` |
-| `templates/scripts/gen-drift.sh.tmpl` | `scripts/gen-drift.sh` | `SLOT_GENERATED_DIR`, `SLOT_GENERATE_COMMAND` |
-| `templates/erplint/main.go.tmpl` | `tools/erplint/main.go` | `SLOT_ANALYZER_NAME` registration (rung 3, last resort) |
-| `templates/erplint/example-analyzer.go.tmpl` | `tools/erplint/<analyzer>.go` | Secret-compare shaped example analyzer (rung 3) |
-| `templates/erplint/example-analyzer_test.go.tmpl` | `tools/erplint/<analyzer>_test.go` | `analysistest` skeleton (rung 3) |
-| `templates/repogate/main.go.tmpl` | `tools/repogate/main.go` | Whole-repo gate skeleton with finding format (rung 2) |
-| `templates/Makefile.tmpl` | `Makefile` | Target wiring for §10 entrypoints |
-| `templates/hooks/pre-commit.tmpl` | `.githooks/pre-commit` | Calls `check-fast` |
-| `templates/hooks/pre-push.tmpl` | `.githooks/pre-push` | Calls `check-full` |
-| `templates/ci/github-check.yml.tmpl` | OPTIONAL `.github/workflows/check.yml` | Calls `check-full`; installs only when the owner selects GitHub |
-| `templates/ci/gitlab-check.yml.tmpl` | OPTIONAL `.gitlab-ci.yml` | Calls `check-full`; installs only when the owner selects GitLab |
+| Template file | Surface | Target path | Slot values |
+| --- | --- | --- | --- |
+| `templates/.golangci.yml.tmpl` | backend | `.golangci.yml` | `SLOT_MODULE_PATH`, `SLOT_BUILD_TAG`, `SLOT_GOCYCLO_MIN`, `SLOT_DUPL_THRESHOLD`, `SLOT_FILE_MAX`, `SLOT_ARG_LIMIT`, `SLOT_NESTING_LIMIT`, `SLOT_FORBIDDEN_CALL`, `SLOT_FORBIDDEN_MESSAGE`, `SLOT_BANNED_PACKAGE`, `SLOT_BANNED_DESC`, `SLOT_LAYER_PACKAGE_GLOB` |
+| `templates/layout.json.tmpl` | backend | `tools/layout.json` | `SLOT_GO_MODULE`, `SLOT_LAYER_ID`, `SLOT_LAYER_PATH`, `SLOT_ALLOWED_LAYER_ID`, `SLOT_PACKAGE_PATH`, `SLOT_MAX_FILES`, `SLOT_MAX_LINES`, `SLOT_MAX_TEST_FILES`, `SLOT_GENERATED_DIR`, `SLOT_CLOCK_PACKAGE` |
+| `templates/coverage-floors.json.tmpl` | backend | `tools/coverage-floors.json` | `SLOT_PACKAGE_PATH`, `SLOT_DEFAULT_FLOOR`, `SLOT_PACKAGE_FLOOR` |
+| `templates/tools/golangci-lint.mod.tmpl` | backend | `tools/golangci-lint.mod` | `SLOT_GOLANGCI_VERSION` |
+| `templates/scripts/lint-tool.sh.tmpl` | backend | `scripts/lint-tool.sh` | Hash-named binary runner skeleton (§10) |
+| `templates/scripts/lint-edited-file.sh.tmpl` | backend | `scripts/lint-edited-file.sh` | `SLOT_MAX_OUTPUT_LINES` |
+| `templates/scripts/gen-drift.sh.tmpl` | backend | `scripts/gen-drift.sh` | `SLOT_GENERATED_DIR`, `SLOT_GENERATE_COMMAND` |
+| `templates/erplint/main.go.tmpl` | backend | `tools/erplint/main.go` | `SLOT_ANALYZER_NAME` registration (rung 3, last resort) |
+| `templates/erplint/example-analyzer.go.tmpl` | backend | `tools/erplint/<analyzer>.go` | Secret-compare shaped example analyzer (rung 3) |
+| `templates/erplint/example-analyzer_test.go.tmpl` | backend | `tools/erplint/<analyzer>_test.go` | `analysistest` skeleton (rung 3) |
+| `templates/repogate/main.go.tmpl` | backend | `tools/repogate/main.go` | Whole-repo gate skeleton with finding format (rung 2) |
+| `templates/Makefile.tmpl` | backend | `Makefile` | Target wiring for §10 entrypoints |
+| `templates/hooks/pre-commit.tmpl` | backend | `.githooks/pre-commit` | Calls `check-fast` |
+| `templates/hooks/pre-push.tmpl` | backend | `.githooks/pre-push` | Calls `check-full` |
+| `templates/ci/github-check.yml.tmpl` | backend | OPTIONAL `.github/workflows/check.yml` | Calls `check-full`; installs only when the owner selects GitHub |
+| `templates/ci/gitlab-check.yml.tmpl` | backend | OPTIONAL `.gitlab-ci.yml` | Calls `check-full`; installs only when the owner selects GitLab |
 
-Placeholder rule: every `SLOT_` string in a template binds to a §13 slot or a §3 value source. Template order follows the §4 ladder: `.golangci.yml` (rung 1) first, whole-repo gate and data templates (rung 2) next, `erplint/` templates (rung 3) last with a LAST RESORT header.
+| `templates/tools/covfloor/main.go.tmpl` | `tools/covfloor/main.go` | `SLOT_COVERAGE_PROFILE` semantics in header; floors data keys (rung 2) |
+| `templates/scripts/judge-tests.sh.tmpl` | `scripts/judge-tests.sh` | `SLOT_JUDGE_SHARE` (package time share percent, default 70 in template) |
+| `templates/tools/plant/main.go.tmpl` | `tools/plant/main.go` | Faults-file format in header; three-exit contract (rung 2 test stage) |
+| `templates/tools/buildsize/main.go.tmpl` | `tools/buildsize/main.go` | `functions` layout entry checks (rung 2) |
+| `templates/scripts/test-scripts.sh.tmpl` | `scripts/test-scripts.sh` | `SLOT_GUARD_TOOL_PACKAGES`, `SLOT_SCRIPT_TESTS` |
+| `templates/erplint/layout.go.tmpl` | `tools/erplint/layout.go` | `SLOT_LAYOUT_PATH` loader (rung 3 support) |
+| `templates/erplint/layout_test.go.tmpl` | `tools/erplint/layout_test.go` | Loader fixture test with temp-dir layout |
+| `templates/repogate/walk.go.tmpl` | `tools/repogate/walk.go` | `SLOT_LAYOUT_PATH` walker shared by gates (rung 2) |
+| `templates/repogate/gates/names.go.tmpl` | `tools/repogate/names.go` | Worked gate: file/package/schema naming (rung 2) |
+| `templates/repogate/gates/names_test.go.tmpl` | `tools/repogate/names_test.go` | Temp-tree fixture test for the names gate |
+| `templates/contract-tests/route-inventory.json.tmpl` | `test/contract/route-inventory.json` (target chooses test root) | `SLOT_ROUTE_ID`, `SLOT_ROUTE_METHOD`, `SLOT_ROUTE_PATH`, `SLOT_GUARD_ID`, expectation slots |
+| `templates/contract-tests/route_guards_test.go.tmpl` | `test/contract/route_guards_test.go` (target chooses test root) | `SLOT_CONTRACT_TEST_PACKAGE`, `SLOT_ROUTER_BUILDER`, `SLOT_ROUTE_INVENTORY`, `SLOT_PATH_PARAM_VALUE` |
+| `templates/tools/govulncheck.mod.tmpl` | `tools/govulncheck.mod` | `SLOT_GOVULNCHECK_VERSION` pinned tools module |
+| `templates/tools/deadcode.mod.tmpl` | `tools/deadcode.mod` | `SLOT_DEADCODE_VERSION` pinned tools module |
+
+Placeholder rule: every `SLOT_` string in a template binds to a §13 slot or a §3 value source. Template order follows the §4 ladder: `.golangci.yml` (rung 1) first, whole-repo gate and data templates (rung 2) next, `erplint/` templates (rung 3) last with a LAST RESORT header. Every row carries surface `backend`: this profile is backend-only (section 1).
 
 ## 4. Stock rule selection
 
@@ -117,6 +132,8 @@ Mechanism:
 - Host: one multichecker binary (`tools/erplint` shape). `main` answers `-V=full` for `go vet -vettool` and otherwise delegates to `multichecker.Main` over the registered analyzer list. Evidence: `product-backend/tools/erplint/main.go` (read 2026-12-30).
 - Registration: one `analyzers(...)` list function. A rule absent from the list does not exist. Evidence: the list in the same file, with test-facts wiring for test-body analyzers.
 - Data access: analyzers load the single-source `tools/layout.json` through a shared loader; a missing layout file is an error, never a silent skip. Evidence: `product-backend/tools/erplint/layout.go`.
+
+Loader wiring pattern (templates): `templates/erplint/layout.go.tmpl` ships the loader — `findLayoutFile` walks upward from the working directory to `SLOT_LAYOUT_PATH` (default `tools/layout.json`), `loadLayoutFrom` decodes into the typed `layout` struct mirroring `layout.json.tmpl` keys, and `mustLoadLayout()` returns the cached `layoutLoader` handed to every analyzer by the registry in `main.go.tmpl` (`analyzers(load)`). An analyzer with no layout need accepts the loader and ignores it, as the example secret-compare skeleton does — the wiring stays uniform, so adding a data-driven rule later changes the analyzer body, never the registration shape. Missing or malformed layout data fails at load with the file path. `layout_test.go.tmpl` covers the loader with a temp-dir minimal layout (load, missing-file, malformed-file cases).
 - Fix hint mandatory: every report message names the wrong and the fix in one sentence. Evidence shape: the secret-compare analyzer message in `product-backend/tools/erplint/secretcompare.go`.
 - Test beside rule: `analysistest.Run` over `testdata/<analyzer>` directories, plus unit tests for helper logic. Evidence: `product-backend/tools/erplint/erplint_test.go`.
 - Output contract: analyzer name plus message through `go vet` diagnostics; exit code from the vet run.
@@ -136,7 +153,27 @@ Enforcement split by rung:
 | Layer direction decided from typed import facts | Layers analyzer reading `layout.json` | 3, with recorded justification |
 | Module-to-module reachability and dependency ceilings | Whole-repo gate reading `layout.json` (`moduleDependencies` shape) | 2 |
 
-Data home: `tools/layout.json` keys `layers`, `forbiddenImports` (each entry: id, packages, allowed/forbidden path classes, reason, enforcedBy marker naming rung 1 or rung 3), `modules`, `generatedCode`.
+Data home: `tools/layout.json` keys `layers`, `forbiddenImports` (each entry: id, packages, allowed/forbidden path classes, reason, enforcedBy marker naming rung 1 or rung 3), `modules`, `generatedCode`, plus `moduleDependencies` (per-module allowed imports with reasons, read by the moduledeps disposition row below), `subPackageExceptions`, `realmRule`, `flatPackageRule`, `packageNameRules`, `goroutineAllowlist`, `cjkAllowedPackages`, `paginationOwners`, `singleOwners`, `lintedBuildTagsRule` (all present in `layout.json.tmpl` with SLOT values).
+
+Intentionally omitted keys: the `legacy*` family (`legacy`, `legacySyntax`, `legacyPrefixes`, `legacyPrefixesRule`, `legacyPerFile`, `legacyNotPorted`, `legacyExceptionRules`) is omitted from the template — those keys describe a legacy-source mapping ledger for porting projects and belong to the future porting profile (§14 porting disposition), not the base backend profile.
+
+Per-gate disposition for the 13 whole-repo gates (evidence names from `product-backend/tools/repogate/main.go`):
+
+| Gate | Disposition in this profile |
+| --- | --- |
+| `names` | Worked template: `templates/repogate/gates/names.go.tmpl` (file names, package-name rules, schema-naming vocabulary) with `names_test.go.tmpl` |
+| `dbowner` | SLOT parser needed: a statement/table parser plus the target table register (SLOT data); walker supplies parsed files, the SQL shape is target-authored |
+| `jettables` | SLOT parser needed: go-jet table declarations matched against the target schema source (SLOT schema path); no generic parser ships |
+| `dupfunc` | Walk-helper creatable: function/method body hashing over walker-parsed files |
+| `exports` | Walk-helper creatable: exported declarations checked against cross-file references over walker files |
+| `buildtags` | Walk-helper creatable: build constraints checked against layout `lintedBuildTags` over walker files |
+| `sqltext` | Walk-helper creatable: text rules (data patterns) over query/SQL files under layout globs |
+| `auditexplicit` | SLOT parser needed: route-to-audit-call reachability needs a call graph over the target audit API (SLOT); walker is the substrate, the graph is target-authored |
+| `containername` | Walk-helper creatable: `docker run` lines in scripts/Makefile must name the container |
+| `testdup` | Walk-helper creatable: duplicated-line share over `_test.go` files against a layout ceiling |
+| `pkgsize` | Walk-helper creatable: per-package file/line counts over the walker tree against `packageSize` ceilings and baseline entries |
+| `moduledeps` | Walk-helper creatable: import scan over walker files checked against layout `moduleDependencies` |
+| `exemptions` | Walk-helper creatable: `lintExemptions` entries must carry reasons; `list-exemptions` printing ships in `repogate/main.go.tmpl` |
 
 Violation message format: analyzer reports carry analyzer name and fix sentence (§5); gate findings print `path:line: gate: wrong: fix` (§7).
 
@@ -150,9 +187,9 @@ Gate binary shape (rung 2): one command with named subcommands, a `finding` type
 | --- | --- | --- | --- |
 | Structure and naming facts (file names, role suffixes, package names) | Gate subcommand reading the tree | `repogate names` inside `check-full` | `layout.json` layers and name-rule keys |
 | Ownership facts (which package may touch which table/resource) | Gate subcommand with a register in layout data | `repogate <owner-gate>` inside `check-full` | `layout.json` owner keys (`SLOT_` per target domain) |
-| Dead code | Whole-program dead-code tool over all packages with lint build tags | Dead-code stage inside `check-full` | Lint build tags in `layout.json` (`lintedBuildTags` shape) |
+| Dead code | Whole-program dead-code tool (`deadcode` via pinned tools module, `templates/tools/deadcode.mod.tmpl`) over all packages with lint build tags; Makefile `deadcode` target fails listing unreachable functions | `make deadcode` stage inside `check-full` only (whole-program cost belongs to the full gate, never `check-fast`) | Lint build tags in `layout.json` (`lintedBuildTags` shape) |
 | Duplication | Stock `dupl` per package (rung 1) plus gate-side duplicate-function and test-duplication checks (rung 2) | Stock stage in fast/full; gate stages in `check-full` | Threshold keys in `.golangci.yml` settings and `layout.json` |
-| Generated drift | Regenerate into a temp tree, diff against disk and index, fail on untracked files in generated dirs | `scripts/gen-drift.sh <generated dirs>` as the first `check-full` step and the fast variant in `check-fast` | `layout.json` key `generatedCode` |
+| Generated drift | Regenerate into a temp tree, diff against disk and index, fail on untracked files in generated dirs. Makefile wires two speeds: `gen-drift` (full: temp-tree diff + index diff + untracked check) in `check-full`, `gen-drift-fast` (temp-tree diff only) in `check-fast` | `make gen-drift` / `make gen-drift-fast` | `layout.json` key `generatedCode` |
 | Derived facts drift | Derived JSON regenerated and compared (`git diff --exit-code` posture) | Facts stage inside `check-full` | `layout.json` derived-file keys |
 
 Staged versus whole-tree discipline: `check-fast` runs per-package lint, formatter check, and the fast generated-drift step. Whole-repo subcommands run in `check-full`. The per-mechanism line is recorded in the inventory (§15).
@@ -193,8 +230,10 @@ Entrypoints (target names fixed by contract) and evidence mapping:
 | Contract entrypoint | Target implementation | Evidence-repo equivalent |
 | --- | --- | --- |
 | `lint-edited-file` | `scripts/lint-edited-file.sh <path>...` or stdin-JSON hook mode: format the edited files, lint each edited package once (stock linter plus analyzer binary), exit 2 on findings, output capped at 40 lines | `product-backend/scripts/lint-edited-file.sh` (read 2026-12-30) |
-| `check-fast` | `make check-fast` — formatter check, stock lint, analyzer run, and the fast generated-drift step; the steps of `check` that compile no test | `check-fast` target in `product-backend/Makefile` |
-| `check-full` | `make check` — generated drift first, then test compile, whole-repo gates, stock lint, analyzers, vulnerability scan, format check, function-link gate, script tests | `check` target in `product-backend/Makefile` |
+| `check-fast` | `make check-fast` — exactly the Makefile template stages: `gen-drift-fast`, `fmt-check`, `lint-functions`, `lint-repo`, `floor-entries` (the steps that compile no test) | `check-fast` target in `product-backend/Makefile` (`FAST_STEPS` shape) |
+| `check-full` | `make check-full` — exactly the Makefile template stages: `gen-drift`, then `check-test` (judge-wrapped `go test` + coverage floors), `deadcode`, `lint`, `lint-erp`, `vuln`, `fmt-check`, `lint-functions`, `lint-repo`, `test-scripts` | `check` target in `product-backend/Makefile` (`CHECK_STEPS` shape) |
+
+Makefile target inventory (template `templates/Makefile.tmpl`, surface backend throughout): `fmt`, `fmt-check`, `lint` (config verify + golangci-lint run), `lint-erp` (vettool analyzers), `lint-functions` (buildsize package-link check), `lint-repo` (repogate all), `gen-drift`, `gen-drift-fast`, `vuln` (govulncheck via pinned tools module), `deadcode`, `test` (judge-wrapped, coverprofile), `cover-floors`, `cover-update` (raise-only), `floor-entries` (profile-free floor listing, fast gate), `check-test` (test then floors, in turn), `test-scripts`, `plant` (faults file, three-exit contract), `list-exemptions`, `lint-edited-file`, `check-fast`, `check-full`. Fast/full coherence: `check-fast` holds only no-test-compile stages; everything that compiles or runs tests (`test`, `check-test`, `deadcode`, `plant`, coverprofile judging) lives on the `check-full` side.
 
 Wiring rules:
 
@@ -203,6 +242,7 @@ Wiring rules:
 - Agent post-edit hook: stdin JSON carries the edited file path (`tool_input.file_path` shape in the evidence script); hook mode stays quiet for files outside the repo; findings print to stderr with a line cap and exit 2; a file the formatter rewrote is named on stderr as an edit-loop note, not a finding.
 - Analyzer execution: `go vet -vettool` caching applies when the runner drives analyzers through vet; the Makefile `lint-erp` equivalent runs the analyzer binary over all packages in the full gate with lint build tags.
 - CI: ask the provider at discover time. Default none installs no CI file and leaves pre-push as the top gate. A selected provider installs the matching optional template; the CI step runs `check-full` (`make check`) and nothing else. Evidence repos carry no CI config in tree (checked 2026-12-30: no `.github/`, no `.gitlab-ci.yml` under `product-backend/`); hook-only enforcement without CI is a named §14 limit.
+- Speed budgets and hook placement: `layout.json` key `speedBudgets` slots (`editLoopMs`, `commitMs`, `pushMs`, optional `perStageMs`) are project-decided starting points. Every Makefile target carries a `# Hook class:` comment (commit-staged | push-full | manual). The commit path (`check-fast`) holds only measured-cheap stages: `gen-drift-fast` (generated dirs only), `fmt-check`, `floor-entries` (profile-free), and `lint-repo` only while its measured time fits the commit budget recorded in the stage table; per-package commit feedback runs through `lint-edited-file` batching over edited packages. Heavy stages are push/CI-only, never commit: `plant`, judge-wrapped test judging (`test`/`check-test`), `covfloor` measurement, `vuln` (network), `deadcode`, `lint-functions`. `check-full` is the push path: every stage whole-repo, durations recorded against the push budget in the stage table (stage | scope | placement | budget | measured). A stage that blows the commit budget gets a placement or scope fix in the same build (staged scoping, changed-package restriction, batching, cache, parallelism, HEAD-diffing, fail-fast, timeouts, pinned binaries).
 - No silent skip: a missing sibling tree, an unavailable vulnerability source, or a missing tool binary fails the running gate with a named cause. A gate step for a tool directory that does not exist prints a skip line in the evidence shape for optional tools only; the three contract entrypoints and every §7 mechanism a target adopts never skip silently.
 
 ## 11. Self-tests of guards
@@ -212,6 +252,10 @@ Wiring rules:
 - Coverage per mechanism: every analyzer has analysistest cases in `testdata/<analyzer>`; every gate subcommand has table tests in the evidence shape; the layout loader failure (missing file) has a test; the registry stale check has a test; baseline update refusal has a test through the gate test files.
 - Planted-fault verification (seed model): a fault-plan runner applies deliberate faults through `go test -overlay` style injection and reports which faults the test suite catches. Evidence: `plant` target and `product-backend/tools/plant/run.sh` (read 2026-12-30) — exit 0 when every fault is caught, 1 when a fault passes, 2 when nothing was judged. A target adopts the same three-exit contract for its §12 seeds at the test level, and the analyzer/gate seeds at the lint level.
 - Test-quality guards as analyzers: test-body, test-size, and test-tier analyzer shapes (evidence names in `product-backend/tools/erplint/testbody.go`, `testsize.go`, `testtier.go`) with ceilings keyed by build-tag tier in layout data.
+- Plant template (`templates/tools/plant/main.go.tmpl`): faults-file blocks (`== file`, `--- old`, `--- new`, `--- end`) plant one fault at a time through a temp `-overlay` copy; the baseline run must pass clean first. Three-exit contract: 0 every fault caught, 1 a fault survived, 2 harness error (malformed block, old text not exactly once, non-Go file, baseline failure). Temp files are removed on exit; the repo is read-only during planting.
+- Judge template (`templates/scripts/judge-tests.sh.tmpl`): wraps the gate `go test` command, parses per-package times, and fails on test failure, a package over the share limit (default 70 percent of the `-timeout`, `SLOT_JUDGE_SHARE`), a cache-answered package, or zero tests run. `check-test` runs the judged test then the coverage floors in turn.
+- Covfloor template (`templates/tools/covfloor/main.go.tmpl`): check mode fails packages below floor from the cover profile; `-update` raises recorded floors to measured values and refuses any lowering; `-entries` prints recorded floors with no profile (the fast-gate `floor-entries` stage).
+- Script tests template (`templates/scripts/test-scripts.sh.tmpl`): runs `go test` over the guard tool packages (`SLOT_GUARD_TOOL_PACKAGES`) plus the target-owned script-test command when configured (`SLOT_SCRIPT_TESTS`).
 
 ## 12. Seed verification recipe
 
@@ -223,6 +267,7 @@ Table lives in `seeds/README.md` in this profile. Recipe:
 4. Post-edit hook test: feed a sample stdin JSON record naming a violating file to `lint-edited-file`; confirm exit 2 and capped output. Repeat on a probe; confirm exit 0.
 5. Planted-fault pass: run the fault-plan runner shape from §11 over the target fault list; every fault must be caught.
 6. Entrypoint dry run: invoke all three entrypoints by name on the clean tree.
+7. Timing row: time the commit path (`make check-fast`) and push path (`make check-full`) on the clean tree (cold run; `/usr/bin/time -p make check-fast` or per-target timing). Record durations next to the layout `speedBudgets` values in the §10 stage table. Commit path over budget halts until placement or scope changes and the timing passes.
 
 Seed classes shipped in `seeds/`: stock lint, type/vet gate, custom analyzer, boundary, size, suppression, test-quality. Probe classes: clean routed call through the slot writer, clean test with assertions, clean constant-time secret comparison.
 
@@ -251,7 +296,7 @@ Seed classes shipped in `seeds/`: stock lint, type/vet gate, custom analyzer, bo
 | Money type name | Type name and rules | Target domain owner | §5 analyzer where typed-AST is required |
 | Naming vocabulary terms | Banned and required name parts | Target domain owner | `layout.json` name-rule keys, §7 gate |
 
-Template-local placeholders (bound at install time by the target tech lead): description strings `SLOT_LAYOUT_DESCRIPTION`, `SLOT_PACKAGESIZE_DESCRIPTION`, `SLOT_COVERAGE_DESCRIPTION`, `SLOT_EXEMPTIONS_DESCRIPTION`, `SLOT_FUNCTIONS_DESCRIPTION`; registry fields `SLOT_EXEMPT_PATH`, `SLOT_EXEMPT_WHAT`, `SLOT_REASON_ONE_SENTENCE`, `SLOT_OWNER`, `SLOT_REVIEW_DATE`; baseline numbers `SLOT_BASELINE_FILES`, `SLOT_BASELINE_LINES`, `SLOT_BASELINE_TEST_FILES`, `SLOT_BASELINE_REASON`; tool pinning `SLOT_TOOLS_MODULE`, `SLOT_GO_VERSION`, `SLOT_ANALYZER_TOOL`; gate skeleton identifiers `SLOT_GATE_NAME`, `SLOT_GATE_FUNC`, `SLOT_BINARY_NAME`, `SLOT_FORBIDDEN_LINK_PACKAGE`, `SLOT_FORBIDDEN_IMPORT_ID`; seed fixture identifiers `SLOT_SEED_ERROR_TEXT`, `SLOT_SEED_FORMAT`, `SLOT_SEED_STRING_VALUE`, `SLOT_SEED_SUPPRESSION_REASON`, `SLOT_PROBE_MESSAGE` are inert example labels inside fixtures and may stay literal in the copied seed.
+Template-local placeholders (bound at install time by the target tech lead): description strings `SLOT_LAYOUT_DESCRIPTION`, `SLOT_PACKAGESIZE_DESCRIPTION`, `SLOT_COVERAGE_DESCRIPTION`, `SLOT_EXEMPTIONS_DESCRIPTION`, `SLOT_FUNCTIONS_DESCRIPTION`; registry fields `SLOT_EXEMPT_PATH`, `SLOT_EXEMPT_WHAT`, `SLOT_REASON_ONE_SENTENCE`, `SLOT_OWNER`, `SLOT_REVIEW_DATE`; baseline numbers `SLOT_BASELINE_FILES`, `SLOT_BASELINE_LINES`, `SLOT_BASELINE_TEST_FILES`, `SLOT_BASELINE_REASON`; tool pinning `SLOT_TOOLS_MODULE`, `SLOT_GO_VERSION`, `SLOT_ANALYZER_TOOL`; gate skeleton identifiers `SLOT_GATE_NAME`, `SLOT_GATE_FUNC`, `SLOT_BINARY_NAME`, `SLOT_FORBIDDEN_LINK_PACKAGE`, `SLOT_FORBIDDEN_IMPORT_ID`; seed fixture identifiers `SLOT_SEED_ERROR_TEXT`, `SLOT_SEED_FORMAT`, `SLOT_SEED_STRING_VALUE`, `SLOT_SEED_SUPPRESSION_REASON`, `SLOT_PROBE_MESSAGE`, `SLOT_SEED_ROUTE_ID`, `SLOT_SEED_UNREGISTERED_PATH`, `SLOT_SEED_WRONG_MAP_NAME` are inert example labels inside fixtures and may stay literal in the copied seed. Layout-appendix placeholders (Part B keys): rules text `SLOT_LINTED_BUILD_TAGS_RULE`, `SLOT_MODULE_NAME_RULE`, `SLOT_PATH_SYNTAX`, `SLOT_LAYER_RULES_TEXT`, `SLOT_SUBPACKAGE_RULE`, `SLOT_REALM_RULE`, `SLOT_FLAT_PACKAGE_RULE`, `SLOT_GOROUTINE_RULE`, `SLOT_GOROUTINE_RULE_TEXT`; module/subpackage data `SLOT_MODULE_NAME`, `SLOT_IMPORTED_MODULE`, `SLOT_MODULE_DEPENDENCY_REASON`, `SLOT_SUBPACKAGE_PATH`, `SLOT_SUBPACKAGE_REASON`, `SLOT_SUBPACKAGE_IMPORT`, `SLOT_GOROUTINE_ALLOW_PATH`, `SLOT_BANNED_PACKAGE_NAME`, `SLOT_BANNED_REASON`, `SLOT_STDLIB_PACKAGE_NAME`, `SLOT_STDLIB_REASON`, `SLOT_CJK_PACKAGE_PATH`, `SLOT_PAGINATION_OWNER_PACKAGE`, `SLOT_SINGLE_OWNER_KIND`, `SLOT_SINGLE_OWNER_PACKAGE`; schema naming `SLOT_SCHEMA_PATH`, `SLOT_VOCABULARY_PATH`, `SLOT_RESERVED_WORD`, `SLOT_GLOSSARY_WORD`; tool pinning `SLOT_GOVULNCHECK_MODULE`, `SLOT_GOVULNCHECK_VERSION`, `SLOT_DEADCODE_MODULE`, `SLOT_DEADCODE_TOOLS_VERSION`, `SLOT_FUNCTION_NAME`; speed budgets `SLOT_SPEED_EDIT_LOOP_MS`, `SLOT_SPEED_COMMIT_MS`, `SLOT_SPEED_PUSH_MS`, `SLOT_STAGE_NAME`, `SLOT_STAGE_BUDGET_MS`; contract expectations `SLOT_EXPECTATION_KIND`, `SLOT_EXPECTATION_DETAIL`.
 
 Excluded example values — never copied as defaults: evidence-repo module and package paths, evidence layer ids, evidence baseline numbers in `packageSize` and coverage floors, evidence exemption entries, evidence forbidden-call list contents. Mechanism shapes and data keys only.
 
@@ -268,6 +313,24 @@ Excluded example values — never copied as defaults: evidence-repo module and p
 | Offline vulnerability scan unavailable | §10 `vuln` equivalent | Gate fails blocked with a named cause; never a silent pass |
 | Shallow clone or missing sibling tree breaks derived-facts and coverage grouping steps | §7, §8 | Gate fails with a named missing input |
 | Working-tree fast gate reads disk state for staged files in the evidence hook shape | §10 `check-fast` | Posture recorded in hook header and inventory; full gate decides merges |
+
+### Named bypasses (Go)
+
+Each bypass below is a concrete shape that passes the named mechanism. Every row carries status `partial` in the inventory for the named rule.
+
+- `json-parse-validated` shape — partial: the checked-struct heuristic recognises decoding into a typed struct; validation hidden behind a helper, an `any` round-trip, or a struct member the checker does not trace passes.
+- `portalscope` shape — partial: a scope key held in a variable, inserted under a computed key, or supplied by a helper that never receives the request evades the request-schema scan.
+- `secretcompare` — partial: recognition is by operand name (word-split secret vocabulary); a secret under a neutral name, or copied into an innocuous variable first, passes.
+- `api-service-no-http` shape — partial: a bare status write through another member name, a wrapped writer, or an interface method named unlike the denied shapes passes the direct-call patterns.
+- `api-no-manual-parse` shape — partial: reading `r.Body` directly or headers through a helper is not refused; the patterns name the known parse entry points (decoder, URL params, form reads).
+- `dbowner` — partial: a table name held in a variable, a `CopyFrom` bulk path, or SQL text assembled in a shape the statement parser does not model passes the ownership check.
+- `preserve-caught-error` / `errcause` shape — partial: a sentinel wrapped with written detail, a domain error built in the failure branch, or an `err == nil` test in a later statement than the producing call passes without the cause chain.
+- `testbody` / test-control-flow shape — partial: an assertion helper under a renamed function breaks the traced-helper recognition, so branching or looping through it passes.
+- `testsize` — partial: a test body the scanner cannot parse is reported as its own finding class, but no assertion/line number is measured for it; unparseable bodies are visible, never counted as zero.
+
+### Porting disposition
+
+Porting from a legacy codebase is out of scope for this base profile. The port ledger, parity replay, and derived-facts machinery (evidence names in the source Makefile: `port-check` backed by the `portmap` tool, `test-parity`, `lint-repo-facts`) belong to a future porting profile. Trigger: the target project is itself a port of a legacy system with a file-by-file ledger. Until that profile exists, a porting heartbeat in a target uses this base profile for lint gates only and records parity/ledger machinery as `deferred` rows in its §15 inventory.
 
 Partial honesty rule: every limit row names its rule or mechanism in the inventory with status `partial`. Evidence discipline: `product-backend/docs/lint-rule-matrix.md` (read 2026-12-30) labels rows partial and names the gap after the label; a target inventory follows the same shape.
 
@@ -287,5 +350,13 @@ Status labels:
 | `not-applicable` | The rule class has no target in this language or project |
 | `deferred` | Adopted later with a trigger named in the doc |
 | `open` | Gap accepted with an owner; no enforcement |
+
+Deferred rows with triggers (explicit disposition, never silent omission):
+
+| Rule intent | Status | Trigger data needed |
+| --- | --- | --- |
+| Job-wired / orphan-jobs check (every declared job is registered and reached) | `deferred` | A job registry export from the target (job definition sites plus registration sites as data); trigger is that export existing in machine-readable form |
+| Unique-index-columns (unique index declarations carry the declared columns) | `deferred` | Schema source with index declarations the target exposes as data; trigger is a schema file in the target declaring indexes |
+| Port/parity machinery (port ledger, parity replay, derived-facts comparisons) | `deferred` | The target is a port: legacy file inventory plus a parity harness; owned by the future porting profile (§14 porting disposition) |
 
 Generation method: hand-written table derived from the three configs (`layout.json`, `.golangci.yml`, analyzer registration) and rechecked whenever a rung decision (§4) changes. Counts in the doc header are recomputed from the rows with the counting command recorded in the doc, following the evidence doc shape.

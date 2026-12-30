@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Judge a `go test` gate run: passes the command output through, then fails when
+# - the test command itself failed (exit code of go test);
+# - a package took more than ${share}% of the -timeout limit (default 70);
+# - a package was answered from the test cache (pass -count=1 or -shuffle=on);
+# - no package ran a test.
+# Usage: judge-tests.sh go test ... -timeout <n>m|s ...
+# Copy to scripts/judge-tests.sh in the target project, strip the .tmpl suffix.
+set -euo pipefail
+
+share=${SLOT_JUDGE_SHARE:-70}
+
+refuse() { echo "judge-tests: $*" >&2; exit 2; }
+
+[ "${1:-}" = go ] || refuse "give a go test command"
+[ "${2:-}" = test ] || refuse "give a go test command"
+
+limit='' previous=''
+for word in "$@"; do
+  [ "$previous" != -timeout ] || limit="$word"
+  case "$word" in
+    -timeout=*|--timeout*) refuse "write the limit as -timeout <n>m or <n>s, two words, not as '$word'" ;;
+    -args|--args) refuse "take $word out: a flag behind it goes to the tests, so the limit in force would be unknown" ;;
+  esac
+  previous="$word"
+done
+[[ "$limit" =~ ^([1-9][0-9]*)([ms])$ ]] || refuse "the command needs its limit as -timeout <n>m or <n>s, got '$limit'"
+seconds="${BASH_REMATCH[1]}"
+[ "${BASH_REMATCH[2]}" = s ] || seconds=$((seconds * 60))
+
+printed="$(mktemp)"
+trap 'rm -f "$printed"' EXIT
+set +e
+"$@" 2>&1 | tee "$printed"
+status=${PIPESTATUS[0]}
+set -e
+
+awk -F '\t' -v seconds="$seconds" -v limit="$limit" -v share="$share" -v failed="$status" '
+  $1 != "ok  " && $1 != "FAIL" { next }
+  $3 ~ /^\(cached\)/ { cached = 1; red = 1; print "judge-tests: " $2 " was answered from the test cache: pass -count=1 or -shuffle=on" }
+  $3 !~ /^[0-9.]+s/ { next }
+  !/\[no tests to run\]/ { ran = 1 }
+  $3 * 100 > share * seconds {
+    red = 1
+    printf "judge-tests: %s took %.1fs of its limit of %s (%.1f%%): a gate allows %d%%\n", $2, $3, limit, $3 * 100 / seconds, share
+  }
+  END { if (!failed && !ran && !cached) { red = 1; print "judge-tests: no package ran a test" }; exit red }
+' "$printed" >&2 || exit 1
+
+exit "$status"

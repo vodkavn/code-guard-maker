@@ -6,22 +6,24 @@ Copy one seed at a time into the matching package class, run its command, record
 
 ## Seed table
 
-| Seed file | Expected rule | Command | Expected exit / finding signature |
+| Seed file | Surface | Expected rule | Command | Expected exit / finding signature |
 | --- | --- | --- | --- |
-| `stock-lint.seed.go` | `errcheck` (discarded error) | `make check-fast` with the seed copied into a normal package, or the package-scoped stock lint from PROFILE §10 | Non-zero exit; finding names `errcheck` on the discarded error line |
-| `typegate.seed.go` | `govet` printf check | Stock lint stage (`golangci-lint run` / `go vet ./...`) | Non-zero exit; `go vet` printf finding on the format call line |
-| `custom-analyzer.seed.go` | `SLOT_ANALYZER_NAME` (secret-compare shape) | Analyzer stage (`make lint-erp` equivalent, `go vet -vettool` over the package) | Non-zero exit; report carries the analyzer name and the constant-time fix sentence |
-| `boundary.seed.go` | `depguard` layer rule for `SLOT_LAYER_PACKAGE_GLOB` files | Stock lint stage with the seed copied under a service-class package path | Non-zero exit; finding names `depguard` transport-free style rule and the package |
-| `size.seed.go` | `revive` `argument-limit` and `max-control-nesting` | Stock lint stage | Non-zero exit; findings name both revive rules with the configured limits |
-| `suppression.seed.go` | `nodirective` analyzer; `nolintlint` as backstop | Analyzer stage, then stock lint stage | Analyzer report names the directive comment; stock run names `nolintlint` on the same line |
-| `test-quality.seed_test.go` | `testbody` analyzer shape (test with no assertion) | Analyzer stage over the copied test package | Non-zero exit; report names the test-body rule and the test function |
+| `stock-lint.seed.go` | backend | `errcheck` (discarded error) | `make check-fast` with the seed copied into a normal package, or the package-scoped stock lint from PROFILE §10 | Non-zero exit; finding names `errcheck` on the discarded error line |
+| `typegate.seed.go` | backend | `govet` printf check | Stock lint stage (`golangci-lint run` / `go vet ./...`) | Non-zero exit; `go vet` printf finding on the format call line |
+| `custom-analyzer.seed.go` | backend | `SLOT_ANALYZER_NAME` (secret-compare shape) | Analyzer stage (`make lint-erp` equivalent, `go vet -vettool` over the package) | Non-zero exit; report carries the analyzer name and the constant-time fix sentence |
+| `boundary.seed.go` | backend | `depguard` layer rule for `SLOT_LAYER_PACKAGE_GLOB` files | Stock lint stage with the seed copied under a service-class package path | Non-zero exit; finding names `depguard` transport-free style rule and the package |
+| `size.seed.go` | backend | `revive` `argument-limit` and `max-control-nesting` | Stock lint stage | Non-zero exit; findings name both revive rules with the configured limits |
+| `suppression.seed.go` | backend | `nodirective` analyzer; `nolintlint` as backstop | Analyzer stage, then stock lint stage | Analyzer report names the directive comment; stock run names `nolintlint` on the same line |
+| `test-quality.seed_test.go` | backend | `testbody` analyzer shape (test with no assertion) | Analyzer stage over the copied test package | Non-zero exit; report names the test-body rule and the test function |
+| `schema-naming.seed.prisma` | backend | `names` gate schema-naming checks (map name + vocabulary) | `repogate names` with the seed copied to the layout `schemaNaming.schemaPath` location, its `zetaName` word absent from the vocabulary file | Exit 1; findings print `names` gate lines naming the wrong `@@map` value and unknown word `zeta` |
+| `contract-inventory.seed.json` | backend | Contract-test route inventory gate (PROFILE §11) | `go test` run of the copied contract test with this inventory merged in | Test failure; report names the declared route as not registered or missing its declared guards |
 
 ## Probe table
 
-| Probe file | Pattern under test | Command | Expected result |
+| Probe file | Surface | Pattern under test | Command | Expected result |
 | --- | --- | --- | --- |
-| `probe-secret-safe.seed.go` | Constant-time secret comparison | Analyzer stage | Exit 0, no finding from the secret-compare analyzer |
-| `probe-test.seed_test.go` | Test carrying a failing assertion | Analyzer stage over the test package | Exit 0, no test-body finding |
+| `probe-secret-safe.seed.go` | backend | Constant-time secret comparison | Analyzer stage | Exit 0, no finding from the secret-compare analyzer |
+| `probe-test.seed_test.go` | backend | Test carrying a failing assertion | Analyzer stage over the test package | Exit 0, no test-body finding |
 
 ## Recipe
 
@@ -30,3 +32,4 @@ Copy one seed at a time into the matching package class, run its command, record
 3. Per probe: copy, run, confirm exit 0, revert.
 4. Post-edit hook: feed a sample stdin JSON record `{"tool_input":{"file_path":"<seed copy path>"}}` to `lint-edited-file`; confirm exit 2 and output at or under the configured line cap; repeat on a probe copy; confirm exit 0.
 5. Planted-fault pass: run the fault-plan shape from PROFILE §11 over the target fault list; every fault must be caught, mirroring the three-exit contract (0 all caught, 1 a fault passed, 2 nothing judged).
+6. Timing: run `make check-fast` and `make check-full` timed on the clean tree (`/usr/bin/time -p make check-fast`); record durations against the layout `speedBudgets` slots. Commit path over budget blocks sign-off until placement or scope changes.

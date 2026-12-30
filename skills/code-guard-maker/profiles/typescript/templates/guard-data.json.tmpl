@@ -128,6 +128,12 @@
   },
   "coverage": { "defaultFloor": "SLOT_DEFAULT_FLOOR" },
   "hooks": { "maxOutputLines": "SLOT_MAX_OUTPUT_LINES" },
+  "speedBudgets": {
+    "editLoopMs": "SLOT_SPEED_EDIT_LOOP_MS",
+    "commitMs": "SLOT_SPEED_COMMIT_MS",
+    "pushMs": "SLOT_SPEED_PUSH_MS",
+    "perStageMs": { "SLOT_STAGE_NAME": "SLOT_STAGE_BUDGET_MS" }
+  },
   "guardTests": { "glob": "SLOT_GUARD_TEST_GLOB" },
   "contractTests": { "inventory": "SLOT_ROUTE_INVENTORY", "listerModule": "SLOT_LISTER_MODULE" },
   "srcRoots": ["SLOT_SRC_ROOT"]

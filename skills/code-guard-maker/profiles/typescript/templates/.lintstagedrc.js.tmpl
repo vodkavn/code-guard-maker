@@ -15,6 +15,10 @@ function typecheckCommand(files) {
 }
 
 module.exports = {
+  "*.{ts,tsx,js,mjs}": (files) => [
+    "pnpm exec oxfmt --check " + files.map(shellQuote).join(" "),
+    "pnpm exec oxlint --max-warnings=0 " + files.map(shellQuote).join(" "),
+  ],
   "*": (files) => [
     "node scripts/consistency/check-consistency.mjs -- " + files.map(shellQuote).join(" "),
   ],

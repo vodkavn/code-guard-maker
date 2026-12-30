@@ -79,6 +79,34 @@ Templates come from the selected profile `templates/` directory.
 Strip the `.tmpl` or `.example` suffix on copy into the target project.
 Generated config lives in the target project only. The skill repo holds no live config.
 
+## Speed budgets and hook placement
+
+Guard lint is heavy by nature. Placement is a design decision made at generate time, verified by measurement at verify time. A slow commit hook is a halt condition, not a note.
+
+Classification (every generated stage):
+
+- Scope ∈ {staged-files, changed-packages, full-repo}: staged-files reads only staged paths; changed-packages restricts to packages containing staged/changed files; full-repo walks the whole tree.
+- Placement ∈ {edit-loop, commit hook, push hook/CI}: edit-loop runs on save/edit of one file; commit hook runs at commit time and must stay fast; push hook/CI runs the full repo with no speed budget comparable to commit.
+
+Budgets are project slots in the single-source data file (`speedBudgets`: edit-loop, commit, and push totals plus optional per-stage keys). Starting-point suggestions only — the project measures its own repo and records its own numbers. The commit total is the tightest budget; push carries the whole-repo stages.
+
+Verify duties (in the Verify phase below):
+
+- Time every stage on the target tree (cold run). Record per-stage durations next to budget in the stage table (§10 of the profile contract).
+- If the commit path exceeds its budget, fix placement or scope before claiming done: move the stage to push, narrow its scope to staged/changed, or apply a solution from the repertoire below. Re-time after the fix.
+
+Solution repertoire when a script is too slow (apply in the same build, never defer silently):
+
+- Staged scoping (the stage reads only staged paths, the lint-staged pattern).
+- Changed-package restriction (lint only packages that contain changes).
+- Batching per package or directory instead of spawning a process per file.
+- Tool cache flags and pinned, prebuilt tool binaries (hash-named builds, no per-run installs).
+- Stage parallelism with deterministic output ordering.
+- Incremental diffing against HEAD (only new/grown violations block).
+- Fail-fast in the commit path (first failure stops) versus full report in the push path.
+- Per-stage timeouts with a named failure, never a hang.
+- Network-dependent stages (advisory lookups) never enter the commit path; they are offline-unsafe by construction.
+
 ## 3. Verify
 
 Run every step. Record command and result per step.
@@ -91,6 +119,7 @@ Run every step. Record command and result per step.
 6. Exemption checks. Run list-exemptions. Entries carry rule, path, reason, owner, expiry. An expired entry fails the gate. A stale entry with no matching finding fails the gate.
 7. Ratchet checks. Attempt a baseline update with one added entry. The update command refuses. Attempt a coverage floor decrease. The update command refuses.
 8. Missing-tool check. Run one gate with a required tool absent from PATH. The gate fails with a named missing tool. The gate never passes silently.
+9. Speed check. Time the edit-loop, commit path (`check-fast`), and push path (`check-full`) on the clean target tree (cold run, stage-internal timers or `/usr/bin/time -p`). Record per-stage durations next to the `speedBudgets` values. Commit path over budget halts the run until placement or scope changes and the timing passes.
 
 A failed step halts the run. Fix the guard or the tree. Re-run the full verify phase.
 

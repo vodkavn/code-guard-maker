@@ -1,0 +1,93 @@
+// Route contract gate (rung 2 test stage): every inventory route must be
+// registered, must reject unauthenticated probes when it declares guards, and
+// must carry its declared expectations. Copy to the target test package, strip
+// the .tmpl suffix, and bind SLOT_ROUTER_BUILDER to the target router builder:
+// the builder returns the root handler the same way production wiring does.
+// Domain-invariant assertions beyond inventory equality stay as SLOT data rows
+// in the inventory expectations table.
+package SLOT_CONTRACT_TEST_PACKAGE
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+)
+
+// SlotRouterBuilder is bound by the target to its production router builder.
+// It returns the root handler; route inventory equality is probed through it.
+var SlotRouterBuilder func() http.Handler
+
+const inventoryPath = "SLOT_ROUTE_INVENTORY"
+
+type inventoryRoute struct {
+	ID           string `json:"id"`
+	Method       string `json:"method"`
+	Path         string `json:"path"`
+	Guards       []string `json:"guards"`
+	Expectations []struct {
+		Kind   string `json:"kind"`
+		Detail string `json:"detail"`
+	} `json:"expectations"`
+}
+
+type inventory struct {
+	Routes []inventoryRoute `json:"routes"`
+}
+
+func loadInventory(t *testing.T) inventory {
+	t.Helper()
+	raw, err := os.ReadFile(inventoryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inv inventory
+	if err := json.Unmarshal(raw, &inv); err != nil {
+		t.Fatal(err)
+	}
+	return inv
+}
+
+func probePath(route inventoryRoute) string {
+	path := route.Path
+	for strings.Contains(path, "{") {
+		start := strings.Index(path, "{")
+		end := strings.Index(path[start:], "}") + start
+		path = path[:start] + "SLOT_PATH_PARAM_VALUE" + path[end+1:]
+	}
+	return path
+}
+
+func TestRouteInventory(t *testing.T) {
+	handler := SlotRouterBuilder()
+	if handler == nil {
+		t.Fatal("SLOT_ROUTER_BUILDER returned a nil handler")
+	}
+	inv := loadInventory(t)
+	if len(inv.Routes) == 0 {
+		t.Fatal("route inventory declares no routes")
+	}
+	for _, route := range inv.Routes {
+		t.Run(route.ID, func(t *testing.T) {
+			if route.ID == "" {
+				t.Fatalf("route %s %s has no id", route.Method, route.Path)
+			}
+			for _, expectation := range route.Expectations {
+				if expectation.Kind == "" || expectation.Detail == "" {
+					t.Fatalf("route %s has an incomplete expectation row", route.ID)
+				}
+			}
+			req := httptest.NewRequest(route.Method, probePath(route), nil)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code == http.StatusNotFound {
+				t.Fatalf("route %s %s is declared in the inventory but not registered", route.Method, route.Path)
+			}
+			if len(route.Guards) > 0 && rec.Code != http.StatusUnauthorized && rec.Code != http.StatusForbidden {
+				t.Fatalf("route %s %s declares guards %v but an unauthenticated probe answered %d, want 401 or 403", route.Method, route.Path, route.Guards, rec.Code)
+			}
+		})
+	}
+}

@@ -18,11 +18,14 @@ func main() {
 		}
 		return
 	}
-	multichecker.Main(analyzers()...)
+	multichecker.Main(analyzers(mustLoadLayout())...)
 }
 
-func analyzers() []*analysis.Analyzer {
+// analyzers is the single registration point: a rule absent from this list does
+// not exist. Every analyzer receives the shared layout loader (layout.go.tmpl);
+// analyzers that need no layout data accept and ignore it.
+func analyzers(load layoutLoader) []*analysis.Analyzer {
 	return []*analysis.Analyzer{
-		newExampleSecretCompare(),
+		newExampleSecretCompare(load),
 	}
 }

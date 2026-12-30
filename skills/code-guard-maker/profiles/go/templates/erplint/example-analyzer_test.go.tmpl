@@ -11,5 +11,5 @@ import (
 func TestExampleSecretCompare(t *testing.T) {
 	t.Parallel()
 	testdata := filepath.Join(analysistest.TestData(), "SLOT_ANALYZER_NAME")
-	analysistest.Run(t, testdata, newExampleSecretCompare(), "SLOT_GO_MODULE/SLOT_PACKAGE_PATH")
+	analysistest.Run(t, testdata, newExampleSecretCompare(nil), "SLOT_GO_MODULE/SLOT_PACKAGE_PATH")
 }

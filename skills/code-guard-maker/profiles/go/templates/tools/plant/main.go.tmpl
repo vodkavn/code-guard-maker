@@ -1,0 +1,201 @@
+// Command plant plants deliberate faults through `go test -overlay` and reports
+// which faults the test suite catches (seed-verification model, PROFILE.md sec. 11-12).
+//
+//	plant -root <repo root> [-packages ./pkg] [-run <pattern>] <faults file>
+//
+// Faults file format: one block per fault, markers alone on their line:
+//
+//	== <relative Go file path>
+//	--- old
+//	<exact text to replace, must occur exactly once>
+//	--- new
+//	<replacement text>
+//	--- end
+//
+// Exit 0: every fault caught. Exit 1: at least one fault survived.
+// Exit 2: harness error (bad faults file, uncompilable baseline, tool failure).
+// The repository under -root is read only; modified copies live in a temp dir
+// that is removed on exit.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+const (
+	faultMark = "== "
+	oldMark   = "--- old"
+	newMark   = "--- new"
+	endMark   = "--- end"
+)
+
+type fault struct {
+	file string
+	old  string
+	new  string
+}
+
+var errHarness = errors.New("plant harness error")
+
+func parseFaults(data string) ([]fault, error) {
+	lines := strings.Split(data, "\n")
+	var faults []fault
+	i := 0
+	for i < len(lines) {
+		line := strings.TrimSpace(lines[i])
+		if !strings.HasPrefix(line, faultMark) {
+			i++
+			continue
+		}
+		f := fault{file: strings.TrimSpace(strings.TrimPrefix(line, faultMark))}
+		i++
+		var section string
+		var oldLines, newLines []string
+		for ; i < len(lines); i++ {
+			text := lines[i]
+			switch strings.TrimSpace(text) {
+			case oldMark:
+				section = "old"
+			case newMark:
+				section = "new"
+			case endMark:
+				i++
+				goto done
+			default:
+				if section == "old" {
+					oldLines = append(oldLines, text)
+				} else if section == "new" {
+					newLines = append(newLines, text)
+				}
+			}
+		}
+	done:
+		if f.file == "" || len(oldLines) == 0 {
+			return nil, fmt.Errorf("%w: malformed fault block for %q", errHarness, f.file)
+		}
+		f.old = strings.Join(oldLines, "\n") + "\n"
+		f.new = strings.Join(newLines, "\n") + "\n"
+		faults = append(faults, f)
+	}
+	if len(faults) == 0 {
+		return nil, fmt.Errorf("%w: no faults found", errHarness)
+	}
+	return faults, nil
+}
+
+func runGoTest(root, overlayJSON, packages, runPattern string) (bool, error) {
+	args := []string{"test", "-count=1"}
+	if overlayJSON != "" {
+		args = append(args, "-overlay", overlayJSON)
+	}
+	if runPattern != "" {
+		args = append(args, "-run", runPattern)
+	}
+	args = append(args, packages)
+	cmd := exec.Command("go", args...)
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		if _, ok := err.(*exec.ExitError); ok {
+			_ = out
+			return false, nil
+		}
+		return false, fmt.Errorf("%w: go test: %v", errHarness, err)
+	}
+	return true, nil
+}
+
+func main() {
+	root := flag.String("root", ".", "repository root (read only)")
+	packages := flag.String("packages", "./...", "package pattern for go test")
+	runPattern := flag.String("run", "", "optional -run pattern")
+	flag.Parse()
+	if flag.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: plant -root <dir> [-packages <pattern>] [-run <pattern>] <faults file>")
+		os.Exit(2)
+	}
+	data, err := os.ReadFile(flag.Arg(0))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "plant:", err)
+		os.Exit(2)
+	}
+	faults, err := parseFaults(string(data))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "plant:", err)
+		os.Exit(2)
+	}
+	absRoot, err := filepath.Abs(*root)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "plant:", err)
+		os.Exit(2)
+	}
+	baselineOK, err := runGoTest(absRoot, "", *packages, *runPattern)
+	if err != nil || !baselineOK {
+		fmt.Fprintf(os.Stderr, "plant: baseline does not pass cleanly (harness error)\n")
+		os.Exit(2)
+	}
+	tmp, err := os.MkdirTemp("", "plant-overlay-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "plant:", err)
+		os.Exit(2)
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+
+	survived := 0
+	for index, f := range faults {
+		origPath := filepath.Join(absRoot, f.file)
+		original, err := os.ReadFile(origPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "plant: fault %d: cannot read %s: %v\n", index+1, f.file, err)
+			os.Exit(2)
+		}
+		if filepath.Ext(f.file) != ".go" {
+			fmt.Fprintf(os.Stderr, "plant: fault %d: %s is not a Go file (overlay replaces only what the compiler reads)\n", index+1, f.file)
+			os.Exit(2)
+		}
+		text := string(original)
+		if strings.Count(text, f.old) != 1 {
+			fmt.Fprintf(os.Stderr, "plant: fault %d: old text must occur exactly once in %s\n", index+1, f.file)
+			os.Exit(2)
+		}
+		modified := strings.Replace(text, f.old, f.new, 1)
+		if modified == text {
+			fmt.Fprintf(os.Stderr, "plant: fault %d changes nothing in %s\n", index+1, f.file)
+			os.Exit(2)
+		}
+		copyPath := filepath.Join(tmp, fmt.Sprintf("fault-%d.go", index))
+		if err := os.WriteFile(copyPath, []byte(modified), 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, "plant:", err)
+			os.Exit(2)
+		}
+		overlay, _ := json.Marshal(map[string]any{
+			"Replace": map[string]string{origPath: copyPath},
+		})
+		overlayPath := filepath.Join(tmp, fmt.Sprintf("overlay-%d.json", index))
+		if err := os.WriteFile(overlayPath, overlay, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, "plant:", err)
+			os.Exit(2)
+		}
+		caught, err := runGoTest(absRoot, overlayPath, *packages, *runPattern)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "plant:", err)
+			os.Exit(2)
+		}
+		if caught {
+			fmt.Printf("fault %d (%s): CAUGHT\n", index+1, f.file)
+		} else {
+			fmt.Printf("fault %d (%s): SURVIVED\n", index+1, f.file)
+			survived++
+		}
+	}
+	if survived > 0 {
+		os.Exit(1)
+	}
+}

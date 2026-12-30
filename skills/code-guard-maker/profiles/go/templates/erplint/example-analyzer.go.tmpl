@@ -21,7 +21,7 @@ const (
 	descriptorWords = "at attempts count enabled expiration expired expires expiry kind len length name required size ttl type version"
 )
 
-func newExampleSecretCompare() *analysis.Analyzer {
+func newExampleSecretCompare(_ layoutLoader) *analysis.Analyzer {
 	legacy := regexp.MustCompile(legacySecretName)
 	isSecret := func(name string) bool {
 		return legacy.MatchString(name) || secretByWords(name)

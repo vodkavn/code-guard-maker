@@ -1,23 +1,54 @@
 // Surface: shared
-// Fast gate (check-fast): staged metrics, format check, base lint, lint-staged
-// (consistency on staged paths + per-project typecheck for touched packages).
-// Every scripts/... path below ships as a template under templates/scripts/.
-// Surface gating: lint-staged carries the per-surface staged checks from the
-// target lint-staged config; script stages here are shared by construction.
+// Fast gate = commit path. Stages here are staged-scope only by default:
+// lint-metrics --staged plus lint-staged (format/lint/typecheck on staged
+// files). Whole-repo stages (consistency, structure, residue, advisories,
+// coverage) live in check-full (push path) unless a target measures a stage
+// cheap enough for the commit budget and records it (PROFILE.md section 10).
+// Each stage prints its duration and budget verdict; a stage over its budget
+// (per-stage slot, else speedBudgets.commitMs total) fails the commit path.
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 
-function run(command, args) {
-  const result = spawnSync(command, args, { stdio: "inherit" });
-  if (result.status !== 0) process.exit(result.status ?? 1);
+const DATA_PATH = "scripts/guard-data.json";
+
+function loadBudgets() {
+  if (!existsSync(DATA_PATH)) throw new Error(`guard data not found: ${DATA_PATH} (fail closed)`);
+  const data = JSON.parse(readFileSync(DATA_PATH, "utf8"));
+  const budgets = data.speedBudgets ?? {};
+  const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : Infinity);
+  return { commitMs: num(budgets.commitMs), perStageMs: budgets.perStageMs ?? {} };
 }
 
 const STAGES = [
-  { name: "lint-metrics-staged", surface: "shared", args: ["scripts/size/lint-metrics.mjs", "--staged"] },
-  { name: "format", surface: "shared", command: "pnpm", args: ["exec", "oxfmt", "--check", "."] },
-  { name: "lint", surface: "shared", command: "pnpm", args: ["exec", "oxlint", ".", "--max-warnings=0"] },
-  { name: "lint-staged", surface: "shared", command: "pnpm", args: ["exec", "lint-staged"] },
+  { name: "lint-metrics-staged", surface: "shared", scope: "staged-files", command: "node", args: ["scripts/size/lint-metrics.mjs", "--staged"] },
+  { name: "lint-staged", surface: "shared", scope: "staged-files", command: "pnpm", args: ["exec", "lint-staged"] },
 ];
 
+let budgets;
+try {
+  budgets = loadBudgets();
+} catch (error) {
+  console.error(`check-fast: ${error.message}`);
+  process.exit(2);
+}
+
+let totalMs = 0;
 for (const stage of STAGES) {
-  run(stage.command ?? "node", stage.args);
+  const started = Date.now();
+  const result = spawnSync(stage.command, stage.args, { stdio: "inherit" });
+  const tookMs = Date.now() - started;
+  totalMs += tookMs;
+  const budgetMs = Number(budgets.perStageMs[stage.name] ?? budgets.commitMs);
+  const budget = Number.isFinite(budgetMs) ? budgetMs : Infinity;
+  console.log(`check-fast: ${stage.name} scope=${stage.scope} ${tookMs}ms budget=${budget === Infinity ? "none" : `${budget}ms`} ${tookMs > budget ? "OVER BUDGET" : "ok"}`);
+  if (result.status !== 0) process.exit(result.status ?? 1);
+  if (tookMs > budget) {
+    console.error(`check-fast: stage ${stage.name} exceeded its budget (${tookMs}ms > ${budget}ms): narrow scope or move to push placement`);
+    process.exit(1);
+  }
+}
+console.log(`check-fast: total ${totalMs}ms commit-budget=${budgets.commitMs === Infinity ? "none" : `${budgets.commitMs}ms`}`);
+if (totalMs > budgets.commitMs) {
+  console.error(`check-fast: commit path exceeded its budget (${totalMs}ms > ${budgets.commitMs}ms)`);
+  process.exit(1);
 }

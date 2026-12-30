@@ -2,6 +2,7 @@
   "description": "SLOT_LAYOUT_DESCRIPTION",
   "goModule": "SLOT_GO_MODULE",
   "lintedBuildTags": ["SLOT_BUILD_TAG"],
+  "modules": { "SLOT_MODULE_NAME": "SLOT_MODULE_PATH" },
   "layers": [
     { "id": "SLOT_LAYER_ID", "path": "SLOT_LAYER_PATH", "mayImport": ["SLOT_ALLOWED_LAYER_ID"] }
   ],
@@ -24,6 +25,43 @@
     ]
   },
   "generatedCode": ["SLOT_GENERATED_DIR"],
+  "lintedBuildTagsRule": "SLOT_LINTED_BUILD_TAGS_RULE",
+  "moduleNameRule": "SLOT_MODULE_NAME_RULE",
+  "pathSyntax": "SLOT_PATH_SYNTAX",
+  "layerRules": "SLOT_LAYER_RULES_TEXT",
+  "subPackageRule": "SLOT_SUBPACKAGE_RULE",
+  "goroutineRule": "SLOT_GOROUTINE_RULE_TEXT",
+  "realmRule": "SLOT_REALM_RULE",
+  "flatPackageRule": "SLOT_FLAT_PACKAGE_RULE",
+  "subPackageExceptions": [
+    { "path": "SLOT_SUBPACKAGE_PATH", "reason": "SLOT_SUBPACKAGE_REASON", "imports": ["SLOT_SUBPACKAGE_IMPORT"] }
+  ],
+  "moduleDependencies": {
+    "SLOT_MODULE_NAME": { "imports": ["SLOT_IMPORTED_MODULE"], "reason": "SLOT_MODULE_DEPENDENCY_REASON" }
+  },
+  "goroutineRule": "SLOT_GOROUTINE_RULE",
+  "goroutineAllowlist": ["SLOT_GOROUTINE_ALLOW_PATH"],
+  "packageNameRules": {
+    "banned": ["SLOT_BANNED_PACKAGE_NAME"],
+    "bannedReason": "SLOT_BANNED_REASON",
+    "standardLibrary": ["SLOT_STDLIB_PACKAGE_NAME"],
+    "standardLibraryReason": "SLOT_STDLIB_REASON"
+  },
+  "cjkAllowedPackages": { "packages": [{ "path": "SLOT_CJK_PACKAGE_PATH" }] },
+  "paginationOwners": { "packages": ["SLOT_PAGINATION_OWNER_PACKAGE"] },
+  "singleOwners": { "SLOT_SINGLE_OWNER_KIND": "SLOT_SINGLE_OWNER_PACKAGE" },
+  "schemaNaming": {
+    "schemaPath": "SLOT_SCHEMA_PATH",
+    "vocabulary": "SLOT_VOCABULARY_PATH",
+    "reservedWords": ["SLOT_RESERVED_WORD"],
+    "glossaryWords": ["SLOT_GLOSSARY_WORD"]
+  },
+  "speedBudgets": {
+    "editLoopMs": "SLOT_SPEED_EDIT_LOOP_MS",
+    "commitMs": "SLOT_SPEED_COMMIT_MS",
+    "pushMs": "SLOT_SPEED_PUSH_MS",
+    "perStageMs": { "SLOT_STAGE_NAME": "SLOT_STAGE_BUDGET_MS" }
+  },
   "clockPackage": "SLOT_CLOCK_PACKAGE",
   "lintExemptions": {
     "description": "SLOT_EXEMPTIONS_DESCRIPTION",
