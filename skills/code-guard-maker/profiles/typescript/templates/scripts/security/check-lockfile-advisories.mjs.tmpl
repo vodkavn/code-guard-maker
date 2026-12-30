@@ -1,0 +1,113 @@
+// Purpose: lockfile advisory gate (rung 2). Reads the pnpm lockfile, queries the
+// configured advisory endpoint in batches, and fails on advisories at or above the
+// data severity threshold. Copy to scripts/security/check-lockfile-advisories.mjs.
+// Data inputs: guard-data.json `advisories` {lockfile, endpoint, threshold,
+// ignoreFile}. Ignore file shape: { "<id>": { reason, expiry? } } (ISO date).
+// Finding format: <lockfile>:1: security/<id>: wrong: fix
+// Usage: node scripts/security/check-lockfile-advisories.mjs
+// Deliberate difference from the evidence repo: offline or endpoint errors print
+// "ADVISORY NOT CHECKED" and exit 2 here. The skill forbids warn-and-pass.
+import { existsSync, readFileSync } from "node:fs";
+import { loadGuardData, printFindings } from "../shared/walk.mjs";
+
+const COMMAND = "node scripts/security/check-lockfile-advisories.mjs";
+const BATCH_SIZE = 500;
+const SEVERITY_RANK = { CRITICAL: 4, HIGH: 3, MODERATE: 2, LOW: 1, UNKNOWN: 0 };
+const PACKAGE_KEY = /^ {2}'?(@?[^@'\s]+)@([^':\s(]+)'?:$/;
+
+export function lockfilePackages(text) {
+  const lines = text.split("\n");
+  const start = lines.indexOf("packages:");
+  const end = lines.indexOf("snapshots:", start === -1 ? 0 : start + 1);
+  const found = new Map();
+  for (const line of lines.slice(start === -1 ? 0 : start, end === -1 ? undefined : end)) {
+    const match = PACKAGE_KEY.exec(line);
+    if (match) found.set(`${match[1]}@${match[2]}`, { name: match[1], version: match[2] });
+  }
+  return [...found.values()];
+}
+
+function severityOf(vuln) {
+  if (String(vuln.id).startsWith("MAL-")) return "CRITICAL";
+  return String(vuln.database_specific?.severity ?? "UNKNOWN").toUpperCase();
+}
+
+function loadIgnores(path) {
+  if (!path || !existsSync(path)) return { ignores: {}, expired: [] };
+  const raw = JSON.parse(readFileSync(path, "utf8"));
+  const ignores = {};
+  const expired = [];
+  const today = new Date().toISOString().slice(0, 10);
+  for (const [id, entry] of Object.entries(raw)) {
+    const record = typeof entry === "string" ? { reason: entry } : entry;
+    if (record.expiry && record.expiry < today) expired.push(id);
+    else ignores[id] = record;
+  }
+  return { ignores, expired };
+}
+
+async function queryBatch(endpoint, chunk) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ queries: chunk.map((pkg) => ({ package: { name: pkg.name, version: pkg.version } })) }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error(`advisory endpoint answered HTTP ${response.status}`);
+  return response.json();
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  let data;
+  try {
+    data = loadGuardData();
+    void argv;
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  const cfg = data.advisories ?? {};
+  const lockfile = cfg.lockfile ?? "SLOT_LOCKFILE";
+  const endpoint = cfg.endpoint ?? "SLOT_ADVISORY_ENDPOINT";
+  const threshold = String(cfg.threshold ?? "SLOT_SEVERITY_THRESHOLD").toUpperCase();
+  const minRank = SEVERITY_RANK[threshold] ?? 3;
+  if (!existsSync(lockfile)) {
+    console.error(`ADVISORY NOT CHECKED: lockfile not found: ${lockfile}`);
+    return 2;
+  }
+  const { ignores, expired } = loadIgnores(cfg.ignoreFile);
+  const packages = lockfilePackages(readFileSync(lockfile, "utf8"));
+  const findings = [];
+  try {
+    for (let index = 0; index < packages.length; index += BATCH_SIZE) {
+      const result = await queryBatch(endpoint, packages.slice(index, index + BATCH_SIZE));
+      for (const entry of result?.results ?? []) {
+        for (const vuln of entry?.vulns ?? []) {
+          const severity = severityOf(vuln);
+          if ((SEVERITY_RANK[severity] ?? 0) < minRank && severity !== "UNKNOWN") continue;
+          if (vuln.withdrawn) continue;
+          if (ignores[vuln.id]) continue;
+          findings.push({
+            file: lockfile,
+            line: 1,
+            rule: vuln.id,
+            message: `${severity} advisory for ${entry.package?.name ?? "unknown"}@${entry.package?.version ?? "?"}: ${vuln.summary ?? "no summary"}`,
+            fix: "upgrade the package or record a reviewed ignore entry with reason and expiry",
+          });
+        }
+      }
+    }
+  } catch (error) {
+    console.error(`ADVISORY NOT CHECKED: ${error.message}`);
+    return 2;
+  }
+  for (const id of expired) {
+    findings.push({ file: lockfile, line: 1, rule: id, message: `advisory ignore for ${id} is expired`, fix: "renew the ignore with a reason and a new expiry, or upgrade the package" });
+  }
+  printFindings(findings, "security");
+  return findings.length > 0 ? 1 : 0;
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(await main());
+}

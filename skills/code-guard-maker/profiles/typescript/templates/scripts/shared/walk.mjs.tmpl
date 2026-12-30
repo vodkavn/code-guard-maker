@@ -1,0 +1,84 @@
+// Purpose: filesystem walking, guard-data loading, and import-edge extraction shared
+// by the whole-repo script stages. Copy to scripts/shared/walk.mjs in the target
+// project, strip the .tmpl suffix.
+// Data inputs: guard-data.json (path passed by each runner, default
+// scripts/guard-data.json). Exclusion globs come from the data file.
+// Approximation, documented: import edges come from a regex scan of import/export-from
+// and dynamic import specifiers, not a full parser. Deep alias resolution is out of
+// scope for the skeleton; rules that need resolved targets belong in oxlint custom
+// rules (PROFILE.md rung 3) or a target-authored resolver behind extractImports.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+
+export const DEFAULT_DATA_PATH = "scripts/guard-data.json";
+
+export function loadGuardData(path = DEFAULT_DATA_PATH) {
+  if (!existsSync(path)) {
+    throw new Error(`guard data not found: ${path} (copy templates/guard-data.json.tmpl, strip .tmpl)`);
+  }
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+export function toPosix(path) {
+  return path.split(sep).join("/");
+}
+
+const SKIP_DIRS = new Set(["node_modules", "dist", ".git"]);
+const DOUBLE_STAR = String.fromCharCode(0);
+
+export function listSourceFiles(root, { extensions = [".ts", ".tsx", ".js", ".jsx", ".mjs"], excludeGlobs = [] } = {}) {
+  const found = [];
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      const rel = toPosix(relative(resolve(process.cwd()), resolve(full)));
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) stack.push(full);
+      } else if (extensions.some((ext) => entry.name.endsWith(ext))) {
+        if (!excludeGlobs.some((glob) => matchGlob(glob, rel))) found.push(rel);
+      }
+    }
+  }
+  return found.sort();
+}
+
+export function matchGlob(glob, path) {
+  const escaped = glob
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*/g, DOUBLE_STAR)
+    .replace(/\*/g, "[^/]*")
+    .split(DOUBLE_STAR)
+    .join(".*");
+  return new RegExp(`^${escaped}$`).test(path);
+}
+
+const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g;
+
+export function extractImports(source) {
+  const edges = [];
+  const lines = source.split("\n");
+  lines.forEach((text, index) => {
+    for (const match of text.matchAll(IMPORT_RE)) {
+      edges.push({ specifier: match[1], line: index + 1 });
+    }
+  });
+  return edges;
+}
+
+export function readText(path) {
+  return statSync(path) ? readFileSync(path, "utf8") : "";
+}
+
+export function printFindings(findings, prefix) {
+  for (const finding of findings) {
+    console.log(`${finding.file}:${finding.line ?? 1}: ${prefix}/${finding.rule}: ${finding.message}: ${finding.fix ?? "fix per guard-data rule entry"}`);
+  }
+}

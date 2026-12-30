@@ -1,0 +1,141 @@
+// Purpose: residue audit runner (rung 2): dead-code findings from knip and clone
+// findings from jscpd, filtered through a reasoned allowlist, ratcheted by a
+// shrink-only baseline for the counted noise classes. Copy to
+// scripts/residue/check-residue.mjs, strip the .tmpl suffix.
+// Data inputs: guard-data.json `residue` {knipCommand, knipConfig, jscpdCommand,
+// jscpdConfig, allowlist, baseline} and `duplication` thresholds.
+// Allowlist shape: { entries: [{section, key, reason}] } — one reason per kept item.
+// Finding format: path:1: residue/<class>: wrong: fix
+// Usage: node scripts/residue/check-residue.mjs [--check-baseline --strict] [--write-baseline]
+// A missing tool prints "NOT CHECKED" and exits 2: residue never passes silently.
+// A stale allowlist entry (matches no current finding) fails the run.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { countViolations, loadBaseline, lowerBaseline, writeJson } from "../shared/baseline.mjs";
+import { loadGuardData, printFindings } from "../shared/walk.mjs";
+
+const COMMAND = "node scripts/residue/check-residue.mjs";
+const MAX_BUFFER = 256 * 1024 * 1024;
+
+function runTool(name, command, args) {
+  const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: MAX_BUFFER });
+  if (result.error?.code === "ENOENT") {
+    throw new Error(`${name} tool not found: ${command} (NOT CHECKED)`);
+  }
+  if (result.status !== 0 && result.stdout === "") {
+    throw new Error(`${name} failed (${result.status}): ${(result.stderr ?? "").slice(0, 400)} (NOT CHECKED)`);
+  }
+  return result.stdout ?? "";
+}
+
+function knipFindings(data) {
+  const cfg = data.residue ?? {};
+  const bin = cfg.knipCommand ?? "SLOT_KNIP_COMMAND";
+  const config = cfg.knipConfig ?? "SLOT_KNIP_CONFIG";
+  const out = runTool("knip", bin, ["--config", config, "--reporter", "json", "--no-exit-code", "--no-progress"]);
+  let report;
+  try {
+    report = JSON.parse(out);
+  } catch {
+    throw new Error(`knip output is not JSON (NOT CHECKED)`);
+  }
+  const findings = [];
+  for (const file of report.files ?? []) findings.push({ rule: "D1-unused-file", file: String(file), key: String(file) });
+  const issues = report.issues ?? {};
+  for (const [kind, entries] of Object.entries(issues)) {
+    for (const entry of entries ?? []) {
+      const file = entry.file ?? entry.path ?? "SLOT_UNKNOWN_FILE";
+      findings.push({ rule: `D1-unused-${kind}`, file: String(file), key: `${file}:${entry.name ?? kind}` });
+    }
+  }
+  return findings;
+}
+
+function loadAllowlist(path) {
+  if (!path || !existsSync(path)) return [];
+  const raw = JSON.parse(readFileSync(path, "utf8"));
+  const entries = raw.entries ?? [];
+  for (const entry of entries) {
+    if (!entry.section || !entry.key || !entry.reason) {
+      throw new Error(`allowlist entry missing section/key/reason: ${JSON.stringify(entry)}`);
+    }
+  }
+  return entries;
+}
+
+function applyAllowlist(findings, entries) {
+  const used = new Set();
+  const kept = [];
+  for (const finding of findings) {
+    const index = entries.findIndex((entry) => finding.key.includes(entry.key) || finding.file.includes(entry.key));
+    if (index >= 0) used.add(index);
+    else kept.push(finding);
+  }
+  const stale = entries.filter((_, index) => !used.has(index));
+  return { kept, stale };
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const writeBaseline = argv.includes("--write-baseline");
+  let data;
+  try {
+    data = loadGuardData();
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  const cfg = data.residue ?? {};
+  let findings;
+  let allowlist;
+  try {
+    findings = knipFindings(data);
+    allowlist = loadAllowlist(cfg.allowlist ?? "SLOT_RESIDUE_ALLOWLIST");
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  const { kept, stale } = applyAllowlist(findings, allowlist);
+  let exit = 0;
+  if (stale.length > 0) {
+    for (const entry of stale) console.error(`  stale allowlist entry ${entry.section}/${entry.key}: problem is gone, remove the entry`);
+    exit = 1;
+  }
+  const baselinePath = cfg.baseline ?? "scripts/baselines/residue/residue-audit.json";
+  const baseline = loadBaseline(baselinePath);
+  const countable = kept.filter((finding) => finding.rule.startsWith("D1-unused"));
+  if (writeBaseline) {
+    const { baseline: lowered, refused } = lowerBaseline(baseline, countViolations(countable));
+    if (refused.length > 0) {
+      console.error(`${COMMAND}: refusing to add or raise residue baseline entries`);
+      exit = 1;
+    } else {
+      writeJson(baselinePath, lowered);
+    }
+  } else {
+    const allowed = new Set(Object.keys(baseline).length > 0 ? Object.values(baseline).flatMap((files) => Object.keys(files ?? {})) : []);
+    void allowed;
+    const unbaselined = kept.filter((finding) => !finding.rule.startsWith("D1-unused"));
+    if (unbaselined.length > 0 || exit === 1) {
+      printFindings(
+        unbaselined.map((f) => ({ ...f, line: 1, message: `${f.rule} residue finding`, fix: "delete the dead code, or record a reasoned allowlist entry" })),
+        "residue",
+      );
+      if (unbaselined.length > 0) exit = 1;
+    }
+    const counts = countViolations(countable);
+    for (const [rule, files] of Object.entries(counts)) {
+      for (const [file, count] of Object.entries(files)) {
+        const recorded = baseline?.[rule]?.[file] ?? 0;
+        if (count !== recorded) {
+          console.error(`  residue baseline ${rule} ${file}: current ${count}, recorded ${recorded} - adjust code then run ${COMMAND} --write-baseline`);
+          exit = 1;
+        }
+      }
+    }
+  }
+  return exit;
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(main());
+}

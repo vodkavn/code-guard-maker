@@ -15,6 +15,9 @@ Copy one seed at a time into the matching source path class, run its command, re
 | `size.seed.ts` | Size metrics gate (`maxParams`, `maxDepth` keys in `guard-data.json`) | `node scripts/size/lint-metrics.mjs <file>` or the metrics stage of `check-fast` | Non-zero exit; report names the exceeded metric key and value |
 | `suppression.seed.ts` | `unicorn/no-abusive-eslint-disable` | `oxlint --max-warnings=0 <file>` | Non-zero exit; finding names the disable directive |
 | `test-quality.seed.test.ts` | Test-quality rule: test with no assertion | Test lint stage of `check-full` (`lint:tests` equivalent) | Non-zero exit; finding names the assertion rule and the test case name |
+| `frontend-structure.seed.tsx` | `structure/ui-closed-consumers` (frontend script stage, PROFILE §7) | `node scripts/structure/check-frontend-structure.mjs --strict` with the seed copied outside the `uiClosed.allowedConsumerGlobs` classes and `SLOT_UI_CATALOG_PATH` bound to the guard-data ui catalog | Non-zero exit; finding prints `structure/ui-closed-consumers` on the catalog import line |
+| `schema-naming.seed.prisma` | `structure/<map-rule-id>` and `structure/<vocabulary-rule-id>` (schema script stage) | `node scripts/structure/check-schema-naming.mjs` with the seed copied to the guard-data `schemaNaming.schemaPath` location and its `zetaName` field word absent from the vocabulary file | Non-zero exit; findings name the map rule (wrong `@@map` value) and the vocabulary rule (unknown word `zeta`) |
+| `stale-baseline.seed.json` | Baseline staleness (any script stage baseline, PROFILE §7–§8) | Merge the seed entry into a stage baseline file, then run that stage in check mode (for example `node scripts/structure/check-backend-structure.mjs --strict`) | Non-zero exit; output reports the entry as stale (recorded count, current 0) and names the `--update-baseline` remedy |
 
 ## Probe table
 

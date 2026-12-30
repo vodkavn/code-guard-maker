@@ -1,0 +1,139 @@
+// Purpose: generic, data-driven frontend structure checker (rung 2).
+// Copy to scripts/structure/check-frontend-structure.mjs, strip the .tmpl suffix.
+// Data inputs: guard-data.json `structure.frontend` plus `frontend` slots:
+//   { roots, featureRoot, requiredPerFeature, uiClosed:{catalog, allowedConsumerGlobs},
+//     tokensFile, forbiddenTokenPatterns, stylesheetGlobs, storyGlobs,
+//     componentGlobs, requireStoryPerComponent, baseline }
+// Rule ids live in guard-data as SLOT examples; this engine ships the mechanism
+// (feature shape, ui-closed styling consumers, stylesheet token ledger, story
+// presence), not any one project's rule catalogue.
+// Finding format: path:line: structure/<id>: wrong: fix
+// Usage: node scripts/structure/check-frontend-structure.mjs [--strict] [--update-baseline]
+// Missing tokens file fails closed (exit 2): a ledger-shaped hole must not pass.
+import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { runBaselineMode } from "../shared/baseline.mjs";
+import { extractImports, listSourceFiles, loadGuardData, matchGlob, printFindings } from "../shared/walk.mjs";
+
+const COMMAND = "node scripts/structure/check-frontend-structure.mjs";
+
+function loadTokens(cfg) {
+  const tokensFile = cfg.tokensFile ?? (cfg.frontend ?? {}).tokensFile;
+  if (!tokensFile) throw new Error("guard-data frontend.tokensFile missing (fail closed)");
+  if (!existsSync(tokensFile)) throw new Error(`tokens file not found: ${tokensFile} (fail closed)`);
+  const allowed = new Set(
+    readFileSync(tokensFile, "utf8").split("\n").map((line) => line.trim()).filter((line) => line !== "" && !line.startsWith("#")),
+  );
+  return allowed;
+}
+
+function checkFeatureShape(cfg, data) {
+  const findings = [];
+  const featureRoot = cfg.featureRoot ?? data.frontend?.featureRoot;
+  if (!featureRoot) return findings;
+  const required = cfg.requiredPerFeature ?? [];
+  let features = [];
+  try {
+    features = listSourceFiles(featureRoot).map((file) => dirname(file));
+  } catch {
+    return findings;
+  }
+  const byFeature = new Map();
+  for (const dir of new Set(features)) {
+    if (!byFeature.has(dir)) byFeature.set(dir, new Set());
+    for (const file of listSourceFiles(dir)) byFeature.get(dir).add(basename(file));
+  }
+  for (const [dir, names] of byFeature) {
+    for (const want of required) {
+      if (![...names].some((name) => matchGlob(want, name)) && !existsSync(join(dir, want))) {
+        findings.push({ file: dir, line: 1, rule: "feature-shape", message: `feature ${dir} lacks required file matching ${want}`, fix: "add the required file per guard-data structure.frontend.requiredPerFeature" });
+      }
+    }
+  }
+  return findings;
+}
+
+function checkUiClosed(cfg, files) {
+  const ui = cfg.uiClosed ?? {};
+  if (!ui.catalog) return [];
+  const allowed = ui.allowedConsumerGlobs ?? [];
+  const findings = [];
+  for (const file of files) {
+    if (allowed.some((glob) => matchGlob(glob, file))) continue;
+    for (const edge of extractImports(readFileSync(file, "utf8"))) {
+      if (edge.specifier === ui.catalog || edge.specifier.startsWith(`${ui.catalog}/`)) {
+        findings.push({ file, line: edge.line, rule: "ui-closed-consumers", message: `imports ui catalog "${edge.specifier}" outside allowed consumers`, fix: "consume through the allowed exported surface or move the usage into an allowed consumer" });
+      }
+    }
+  }
+  return findings;
+}
+
+function checkStylesheetTokens(cfg, data, allowedTokens) {
+  const findings = [];
+  const patterns = (cfg.forbiddenTokenPatterns ?? []).map((pattern) => new RegExp(pattern));
+  const stylesheetGlobs = cfg.stylesheetGlobs ?? data.frontend?.stylesheetGlobs ?? [];
+  const files = (cfg.roots ?? []).flatMap((root) => listSourceFiles(root));
+  for (const file of files.filter((candidate) => stylesheetGlobs.some((glob) => matchGlob(glob, candidate)))) {
+    readFileSync(file, "utf8").split("\n").forEach((text, index) => {
+      for (const match of text.matchAll(/var\(\s*(--[\w-]+)/g)) {
+        if (!allowedTokens.has(match[1])) {
+          findings.push({ file, line: index + 1, rule: "unknown-css-var", message: `css variable ${match[1]} is not in the token ledger`, fix: "use a ledger token from frontend.tokensFile or add the token there with the change that introduces it" });
+        }
+      }
+      for (const pattern of patterns) {
+        if (pattern.test(text)) {
+          findings.push({ file, line: index + 1, rule: "forbidden-token", message: `line matches forbidden token pattern ${pattern}`, fix: "replace with a ledger-backed design token" });
+        }
+      }
+    });
+  }
+  return findings;
+}
+
+function checkStories(cfg, data, files) {
+  if (!cfg.requireStoryPerComponent) return [];
+  const globs = cfg.componentGlobs ?? data.frontend?.componentGlobs ?? [];
+  const storyGlobs = cfg.storyGlobs ?? data.frontend?.storyGlobs ?? [];
+  const names = new Set(files.map((file) => file.replace(/\.[^.]+$/, "")));
+  const findings = [];
+  for (const file of files.filter((c) => globs.some((g) => matchGlob(g, c)))) {
+    const stem = file.replace(/\.[^.]+$/, "");
+    const hasStory = [...names].some((candidate) => dirname(candidate) === dirname(stem) && storyGlobs.some((g) => matchGlob(g, candidate)));
+    if (!hasStory) {
+      findings.push({ file, line: 1, rule: "story-per-component", message: `component ${basename(file)} has no story file`, fix: "add a story next to the component per frontend.storyGlobs" });
+    }
+  }
+  return findings;
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const update = argv.includes("--update-baseline");
+  let data;
+  try {
+    data = loadGuardData();
+    var cfg = data.structure?.frontend ?? {};
+    var allowedTokens = loadTokens({ ...cfg, frontend: data.frontend ?? {} });
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  const files = (cfg.roots ?? []).flatMap((root) => listSourceFiles(root));
+  const findings = [
+    ...checkFeatureShape(cfg, data),
+    ...checkUiClosed(cfg, files),
+    ...checkStylesheetTokens(cfg, data, allowedTokens),
+    ...checkStories(cfg, data, files),
+  ];
+  printFindings(findings, "structure");
+  return runBaselineMode({
+    mode: update ? "update" : "check",
+    violations: findings,
+    baselinePath: cfg.baseline ?? "scripts/baselines/structure/frontend-structure.json",
+    commandHint: COMMAND,
+  });
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(main());
+}

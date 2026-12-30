@@ -1,0 +1,108 @@
+// Purpose: per-package coverage floor checker (rung 2). Reads a coverage summary
+// JSON (coverage.py style or a flat path->percent map), groups files by package
+// prefix, and fails below-floor packages and expired exceptions.
+// Copy to scripts/test-quality/check-coverage-floors.mjs, strip the .tmpl suffix.
+// Data inputs: guard-data.json `coverageFloors` {summary, floors, exceptions,
+// groupDepth} where floors is {defaultFloor, packages:{<prefix>: percent}} and
+// exceptions is [{id, module?, exclude?, floor?, reason, owner, reviewDate}].
+// Finding format: <package>:1: coverage/<id>: wrong: fix
+// Usage: node scripts/test-quality/check-coverage-floors.mjs [--today YYYY-MM-DD] [--update]
+// Update semantics: --update only raises package floors to measured values; a
+// proposed lower floor is refused. Floors are never lowered to pass a gate.
+import { existsSync, readFileSync } from "node:fs";
+import { loadGuardData, printFindings } from "../shared/walk.mjs";
+import { writeJson } from "../shared/baseline.mjs";
+
+const COMMAND = "node scripts/test-quality/check-coverage-floors.mjs";
+
+function normalizeSummary(summary, groupDepth) {
+  const packages = new Map();
+  const add = (file, covered, total) => {
+    const parts = file.split("/");
+    const group = parts.slice(0, Math.max(1, groupDepth)).join("/") || parts[0];
+    const entry = packages.get(group) ?? { covered: 0, total: 0 };
+    entry.covered += covered;
+    entry.total += total;
+    packages.set(group, entry);
+  };
+  if (summary?.files && typeof summary.files === "object") {
+    for (const [file, data] of Object.entries(summary.files)) {
+      const s = data?.summary ?? data;
+      const total = Number(s.total_lines ?? s.total ?? 0);
+      const covered = Number(s.covered_lines ?? s.covered ?? 0);
+      if (total > 0) add(file, covered, total);
+    }
+  } else if (summary && typeof summary === "object") {
+    for (const [file, value] of Object.entries(summary)) {
+      if (typeof value === "number") add(file, value, 100);
+    }
+  }
+  const measured = {};
+  for (const [group, { covered, total }] of packages) {
+    measured[group] = total > 0 ? Math.floor((covered / total) * 1000) / 10 : 100;
+  }
+  return measured;
+}
+
+function loadJsonRequired(path, label) {
+  if (!path || !existsSync(path)) throw new Error(`${label} not found: ${path ?? "(unset)"} (fail closed)`);
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const update = argv.includes("--update");
+  const todayAt = argv.indexOf("--today");
+  const today = todayAt >= 0 ? argv[todayAt + 1] : new Date().toISOString().slice(0, 10);
+  let cfg;
+  let floors;
+  let summary;
+  try {
+    const data = loadGuardData();
+    cfg = data.coverageFloors ?? {};
+    floors = loadJsonRequired(cfg.floors, "coverage floors");
+    summary = loadJsonRequired(cfg.summary, "coverage summary");
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  const measured = normalizeSummary(summary, Number(cfg.groupDepth ?? 2));
+  const exceptions = cfg.exceptionsPath ? loadJsonRequired(cfg.exceptionsPath, "coverage exceptions") : [];
+  const exceptionList = Array.isArray(exceptions) ? exceptions : exceptions.exceptions ?? [];
+  const findings = [];
+  for (const entry of exceptionList) {
+    if (entry.reviewDate && entry.reviewDate < today) {
+      findings.push({ file: entry.module ?? entry.id ?? "coverage-exceptions", line: 1, rule: "expired-exception", message: `coverage exception ${entry.id} expired on ${entry.reviewDate}`, fix: "renew with a reason and review date, or meet the floor" });
+    }
+  }
+  const overrideFor = (group) => exceptionList.find((e) => e.module === group && e.floor !== undefined);
+  if (update) {
+    const next = { ...floors, packages: { ...(floors.packages ?? {}) } };
+    let refused = false;
+    for (const [group, pct] of Object.entries(measured)) {
+      const current = next.packages[group];
+      if (current !== undefined && pct < current) {
+        console.error(`${COMMAND}: refusing to lower floor for ${group}: ${current} -> ${pct}`);
+        refused = true;
+      } else if (current === undefined || pct > current) {
+        next.packages[group] = pct;
+      }
+    }
+    if (refused) return 1;
+    writeJson(cfg.floors, next);
+    return 0;
+  }
+  const defaultFloor = Number(floors.defaultFloor ?? "SLOT_DEFAULT_FLOOR");
+  for (const [group, pct] of Object.entries(measured)) {
+    const override = overrideFor(group);
+    const floor = override ? Number(override.floor) : Number(floors.packages?.[group] ?? defaultFloor);
+    if (pct < floor) {
+      findings.push({ file: group, line: 1, rule: "below-floor", message: `${group} coverage ${pct}% is below floor ${floor}%`, fix: "add tests for the uncovered lines (floors are never lowered to pass)" });
+    }
+  }
+  printFindings(findings, "coverage");
+  return findings.length > 0 ? 1 : 0;
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(main());
+}

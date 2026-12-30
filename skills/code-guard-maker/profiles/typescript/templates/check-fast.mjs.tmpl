@@ -1,3 +1,6 @@
+// Fast gate (check-fast): staged metrics, format check, base lint, lint-staged
+// (consistency on staged paths + per-project typecheck for touched packages).
+// Every scripts/... path below ships as a template under templates/scripts/.
 import { spawnSync } from "node:child_process";
 
 function run(command, args) {

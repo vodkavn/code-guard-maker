@@ -1,0 +1,6 @@
+model SlotSeedWidget {
+    id       Int    @id
+    zetaName String
+
+    @@map("SLOT_SEED_WRONG_MAP_NAME")
+}

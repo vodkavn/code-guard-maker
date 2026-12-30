@@ -2,13 +2,119 @@
   "layers": [
     { "id": "SLOT_LAYER_ID", "path": "SLOT_LAYER_GLOB", "mayImport": ["SLOT_ALLOWED_LAYER_ID"] }
   ],
-  "consistency": { "rules": ["SLOT_CONSISTENCY_RULE_ID"] },
-  "structure": { "areas": ["SLOT_AREA_NAME"] },
+  "consistency": {
+    "targets": { "SLOT_TARGET_ID": "SLOT_TARGET_ROOT" },
+    "excludeGlobs": ["SLOT_EXCLUDE_GLOB"],
+    "rules": [
+      {
+        "id": "SLOT_CONSISTENCY_RULE_ID",
+        "kind": "forbidden-import",
+        "target": "SLOT_TARGET_ID",
+        "fix": "SLOT_FIX_TEXT",
+        "params": { "specifierPattern": "SLOT_SPECIFIER_PATTERN" }
+      },
+      {
+        "id": "SLOT_DEEP_RELATIVE_RULE_ID",
+        "kind": "deep-relative",
+        "target": "SLOT_TARGET_ID",
+        "fix": "SLOT_FIX_TEXT",
+        "params": { "maxUp": "SLOT_MAX_UP" }
+      }
+    ]
+  },
+  "structure": {
+    "areas": ["SLOT_AREA_NAME"],
+    "backend": {
+      "root": "SLOT_BACKEND_ROOT",
+      "requiredDirs": ["SLOT_REQUIRED_DIR"],
+      "requiredFiles": ["SLOT_REQUIRED_FILE"],
+      "dirFanoutMax": "SLOT_DIR_FANOUT_MAX",
+      "forbiddenExports": [
+        { "id": "SLOT_FORBIDDEN_EXPORT_RULE_ID", "glob": "SLOT_LAYER_GLOB", "pattern": "SLOT_EXPORT_PATTERN", "fix": "SLOT_FIX_TEXT" }
+      ],
+      "cycleCheck": "SLOT_CYCLE_CHECK",
+      "baseline": "SLOT_BACKEND_STRUCTURE_BASELINE"
+    },
+    "frontend": {
+      "roots": ["SLOT_FRONTEND_ROOT"],
+      "featureRoot": "SLOT_FEATURE_ROOT",
+      "requiredPerFeature": ["SLOT_REQUIRED_FEATURE_FILE"],
+      "uiClosed": { "catalog": "SLOT_UI_CATALOG", "allowedConsumerGlobs": ["SLOT_ALLOWED_CONSUMER_GLOB"] },
+      "tokensFile": "SLOT_TOKENS_FILE",
+      "forbiddenTokenPatterns": ["SLOT_FORBIDDEN_TOKEN_PATTERN"],
+      "stylesheetGlobs": ["SLOT_STYLESHEET_GLOB"],
+      "storyGlobs": ["SLOT_STORY_GLOB"],
+      "componentGlobs": ["SLOT_COMPONENT_GLOB"],
+      "requireStoryPerComponent": "SLOT_REQUIRE_STORY",
+      "baseline": "SLOT_FRONTEND_STRUCTURE_BASELINE"
+    }
+  },
+  "frontend": {
+    "tokensFile": "SLOT_TOKENS_FILE",
+    "uiCatalog": "SLOT_UI_CATALOG",
+    "i18nCatalogs": ["SLOT_I18N_CATALOG"],
+    "storyGlobs": ["SLOT_STORY_GLOB"],
+    "stylesheetGlobs": ["SLOT_STYLESHEET_GLOB"],
+    "componentGlobs": ["SLOT_COMPONENT_GLOB"],
+    "featureRoot": "SLOT_FEATURE_ROOT"
+  },
+  "schemaNaming": {
+    "schemaPath": "SLOT_SCHEMA_PATH",
+    "vocabulary": "SLOT_VOCABULARY_PATH",
+    "reservedWords": ["SLOT_RESERVED_WORD"],
+    "glossaryWords": ["SLOT_GLOSSARY_WORD"],
+    "rules": [
+      { "id": "SLOT_SCHEMA_RULE_ID", "kind": "map", "fix": "SLOT_FIX_TEXT" },
+      { "id": "SLOT_SCHEMA_VOCAB_RULE_ID", "kind": "vocabulary", "fix": "SLOT_FIX_TEXT" }
+    ],
+    "baseline": "SLOT_SCHEMA_NAMING_BASELINE"
+  },
   "naming": { "vocabulary": "SLOT_VOCABULARY_PATH" },
-  "generated": { "dirs": ["SLOT_GENERATED_DIR"], "regenerateCommand": "SLOT_REGENERATE_COMMAND" },
-  "residue": { "knipConfigs": ["SLOT_KNIP_CONFIG"] },
-  "duplication": { "minLines": "SLOT_MIN_LINES", "minTokens": "SLOT_MIN_TOKENS" },
+  "generated": {
+    "dirs": ["SLOT_GENERATED_DIR"],
+    "regenerateCommand": "SLOT_REGENERATE_COMMAND",
+    "schemaGateCommand": "SLOT_SCHEMA_GATE_COMMAND"
+  },
+  "residue": {
+    "knipConfigs": ["SLOT_KNIP_CONFIG"],
+    "knipCommand": "SLOT_KNIP_COMMAND",
+    "knipConfig": "SLOT_KNIP_CONFIG",
+    "jscpdCommand": "SLOT_JSCPD_COMMAND",
+    "jscpdConfig": "SLOT_JSCPD_CONFIG",
+    "allowlist": "SLOT_RESIDUE_ALLOWLIST",
+    "baseline": "SLOT_RESIDUE_BASELINE",
+    "tools": { "knip": "SLOT_KNIP_COMMAND", "jscpd": "SLOT_JSCPD_COMMAND" }
+  },
+  "advisories": {
+    "lockfile": "SLOT_LOCKFILE",
+    "endpoint": "SLOT_ADVISORY_ENDPOINT",
+    "threshold": "SLOT_SEVERITY_THRESHOLD",
+    "ignoreFile": "SLOT_ADVISORY_IGNORE_FILE"
+  },
+  "coverageFloors": {
+    "summary": "SLOT_COVERAGE_SUMMARY",
+    "floors": "SLOT_COVERAGE_FLOORS_FILE",
+    "exceptionsPath": "SLOT_COVERAGE_EXCEPTIONS_FILE",
+    "groupDepth": "SLOT_COVERAGE_GROUP_DEPTH"
+  },
+  "ratchet": {
+    "patterns": [
+      { "id": "SLOT_RATCHET_PATTERN_ID", "regex": "SLOT_RATCHET_REGEX", "fix": "SLOT_FIX_TEXT" }
+    ],
+    "sources": ["SLOT_SRC_ROOT"],
+    "baseline": "SLOT_RATCHET_BASELINE"
+  },
+  "duplication": {
+    "roots": ["SLOT_SRC_ROOT"],
+    "minLines": "SLOT_MIN_LINES",
+    "minTokens": "SLOT_MIN_TOKENS",
+    "command": "SLOT_JSCPD_COMMAND",
+    "baseline": "SLOT_DUPLICATION_BASELINE"
+  },
   "size": {
+    "baselinesDir": "SLOT_SIZE_BASELINES_DIR",
+    "roots": { "SLOT_TARGET_NAME": ["SLOT_SRC_ROOT"] },
+    "staged": { "sourcePattern": "SLOT_STAGED_SOURCE_PATTERN" },
     "SLOT_TARGET_NAME": {
       "complexity": "SLOT_COMPLEXITY_MAX",
       "maxParams": "SLOT_PARAMS_MAX",
@@ -19,5 +125,7 @@
   },
   "coverage": { "defaultFloor": "SLOT_DEFAULT_FLOOR" },
   "hooks": { "maxOutputLines": "SLOT_MAX_OUTPUT_LINES" },
+  "guardTests": { "glob": "SLOT_GUARD_TEST_GLOB" },
+  "contractTests": { "inventory": "SLOT_ROUTE_INVENTORY", "listerModule": "SLOT_LISTER_MODULE" },
   "srcRoots": ["SLOT_SRC_ROOT"]
 }

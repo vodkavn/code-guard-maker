@@ -1,0 +1,128 @@
+// Purpose: vocabulary-file-driven schema naming checker (rung 2), the N1-N8
+// mechanism class: map-name derivation, reserved words, vocabulary membership,
+// and data-declared name patterns. Copy to
+// scripts/structure/check-schema-naming.mjs, strip the .tmpl suffix.
+// Data inputs: guard-data.json `schemaNaming` {schemaPath, vocabulary,
+// reservedWords, glossaryWords, rules:[{id,kind,pattern?,fix}], baseline}.
+// Finding format: path:line: structure/<id>: wrong: fix
+// Usage: node scripts/structure/check-schema-naming.mjs [--update-baseline]
+// A missing vocabulary file fails closed (exit 2). Schema syntax is read with a
+// light block parser (model/enum headers, @@map, field lines) — a documented
+// approximation for schema-shaped text files.
+import { existsSync, readFileSync } from "node:fs";
+import { runBaselineMode } from "../shared/baseline.mjs";
+import { loadGuardData, printFindings } from "../shared/walk.mjs";
+
+const COMMAND = "node scripts/structure/check-schema-naming.mjs";
+
+function snake(name) {
+  return name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2").toLowerCase();
+}
+
+function tokensOf(name) {
+  return name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function parseSchema(source) {
+  const models = [];
+  const blockRe = /\b(model|enum)\s+(\w+)\s*(?:@\{[^}]*\})?\s*\{([\s\S]*?)\n\}/g;
+  let match;
+  while ((match = blockRe.exec(source)) !== null) {
+    const [, kind, name, body] = match;
+    const line = source.slice(0, match.index).split("\n").length;
+    const mapMatch = body.match(/@@map\(\s*"([^"]+)"\s*\)/);
+    const fields = body
+      .split("\n")
+      .map((text) => text.trim())
+      .filter((text) => text !== "" && !text.startsWith("//") && !text.startsWith("@@"))
+      .map((text) => ({ raw: text, name: (text.match(/^(\w+)\s+/) ?? [])[1] ?? "" }));
+    models.push({ kind, name, line, map: mapMatch?.[1] ?? null, fields });
+  }
+  return models;
+}
+
+function checkMapRule(rule, models, schemaPath) {
+  const findings = [];
+  for (const model of models) {
+    const expected = snake(model.name);
+    if (model.map !== expected) {
+      findings.push({ file: schemaPath, line: model.line, rule: rule.id, message: `${model.kind} ${model.name}: @@map must be "${expected}"`, fix: rule.fix });
+    }
+  }
+  return findings;
+}
+
+function checkReservedRule(rule, models, schemaPath, reserved) {
+  return models
+    .filter((model) => reserved.has(model.name.toLowerCase()))
+    .map((model) => ({ file: schemaPath, line: model.line, rule: rule.id, message: `${model.kind} ${model.name} uses a reserved word`, fix: rule.fix }));
+}
+
+function checkVocabularyRule(rule, models, schemaPath, knownWords) {
+  const findings = [];
+  for (const model of models) {
+    for (const field of model.fields) {
+      const unknown = tokensOf(field.name).filter((token) => !/^\d+$/.test(token) && !knownWords.has(token));
+      if (unknown.length > 0) {
+        findings.push({ file: schemaPath, line: model.line, rule: rule.id, message: `field ${model.name}.${field.name} uses unknown word(s): ${unknown.join(", ")}`, fix: rule.fix });
+      }
+    }
+  }
+  return findings;
+}
+
+function checkPatternRule(rule, models, schemaPath) {
+  const pattern = new RegExp(rule.pattern);
+  const findings = [];
+  for (const model of models) {
+    const names = [model.name, ...model.fields.map((field) => field.name)];
+    for (const name of names) {
+      if (pattern.test(name)) {
+        findings.push({ file: schemaPath, line: model.line, rule: rule.id, message: `name ${name} matches forbidden pattern ${rule.pattern}`, fix: rule.fix });
+      }
+    }
+  }
+  return findings;
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const update = argv.includes("--update-baseline");
+  let cfg;
+  let knownWords;
+  try {
+    const data = loadGuardData();
+    cfg = data.schemaNaming ?? {};
+    if (!cfg.vocabulary || !existsSync(cfg.vocabulary)) {
+      throw new Error(`vocabulary file not found: ${cfg.vocabulary ?? "(unset)"} (fail closed)`);
+    }
+    if (!cfg.schemaPath || !existsSync(cfg.schemaPath)) {
+      throw new Error(`schema file not found: ${cfg.schemaPath ?? "(unset)"} (fail closed)`);
+    }
+    const vocab = readFileSync(cfg.vocabulary, "utf8").split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
+    knownWords = new Set([...vocab, ...(cfg.glossaryWords ?? [])].map((word) => word.toLowerCase()));
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  const models = parseSchema(readFileSync(cfg.schemaPath, "utf8"));
+  const reserved = new Set((cfg.reservedWords ?? []).map((word) => word.toLowerCase()));
+  const findings = [];
+  for (const rule of cfg.rules ?? []) {
+    if (rule.kind === "map") findings.push(...checkMapRule(rule, models, cfg.schemaPath));
+    else if (rule.kind === "reserved") findings.push(...checkReservedRule(rule, models, cfg.schemaPath, reserved));
+    else if (rule.kind === "vocabulary") findings.push(...checkVocabularyRule(rule, models, cfg.schemaPath, knownWords));
+    else if (rule.kind === "pattern") findings.push(...checkPatternRule(rule, models, cfg.schemaPath));
+    else throw new Error(`unknown schema-naming rule kind "${rule.kind}" for rule ${rule.id} (fail closed)`);
+  }
+  printFindings(findings, "structure");
+  return runBaselineMode({
+    mode: update ? "update" : "check",
+    violations: findings,
+    baselinePath: cfg.baseline ?? "scripts/baselines/structure/schema-naming.json",
+    commandHint: COMMAND,
+  });
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(main());
+}

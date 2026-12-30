@@ -1,0 +1,106 @@
+// Purpose: size baseline checker (rung 2). Measures source files with the shared
+// metrics approximation, compares each metric against guard-data thresholds, and
+// ratchets per-file over-threshold counts against a shrink-only baseline.
+// Copy to scripts/size/check-size-baselines.mjs, strip the .tmpl suffix.
+// Data inputs: guard-data.json `size` (per-target thresholds) and
+// `size.baselinesDir` (per-target baseline files: <target>-<metric>.json written
+// by --update-baseline; check mode reads them).
+// Finding format: path:1: size/<metric>: wrong: fix
+// Usage: node scripts/size/check-size-baselines.mjs --target <name> [--metric <name>] [--update-baseline]
+// Update semantics: refuses growth and refuses new baseline entries (a person
+// initiates a baseline); stale entries fail check mode until lowered.
+import { readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { countViolations, loadBaseline } from "../shared/baseline.mjs";
+import { measureSource, violationsFor } from "../shared/metrics.mjs";
+import { listSourceFiles, loadGuardData, printFindings } from "../shared/walk.mjs";
+
+const COMMAND = "node scripts/size/check-size-baselines.mjs";
+const METRIC_KEYS = ["complexity", "params", "depth", "imports", "fileLinesHard"];
+
+function parseArgs(argv) {
+  const at = argv.indexOf("--target");
+  const target = at >= 0 ? argv[at + 1] : null;
+  const metricAt = argv.indexOf("--metric");
+  return { target, metric: metricAt >= 0 ? argv[metricAt + 1] : null, update: argv.includes("--update-baseline") };
+}
+
+function baselinePathFor(data, target, metric) {
+  const dir = data.size?.baselinesDir ?? "scripts/baselines/size";
+  return join(dir, `${target}-${metric}.json`);
+}
+
+function measureTarget(data, target, metric) {
+  const thresholds = data.size?.[target];
+  if (!thresholds) throw new Error(`size target not found in guard-data: ${target} (fail closed)`);
+  const roots = data.size?.roots?.[target] ?? [];
+  const violations = [];
+  for (const root of roots) {
+    for (const file of listSourceFiles(root)) {
+      const metrics = measureSource(readFileSync(file, "utf8"));
+      for (const violation of violationsFor(file, metrics, thresholds)) {
+        if (!metric || violation.rule === metric) violations.push(violation);
+      }
+    }
+  }
+  return violations;
+}
+
+function checkMetric(data, target, metric, update) {
+  const violations = measureTarget(data, target, metric).filter((v) => v.rule === metric);
+  const path = baselinePathFor(data, target, metric);
+  const baseline = loadBaseline(path);
+  const byFile = {};
+  for (const [file, count] of Object.entries(countViolations(violations)[metric] ?? {})) byFile[file] = count;
+  if (update) {
+    const refused = [];
+    const lowered = {};
+    for (const [file, count] of Object.entries(byFile)) {
+      const recorded = baseline?.size?.[file];
+      if (recorded === undefined) refused.push(`${metric} ${file} (${count}, no baseline entry)`);
+      else if (count > recorded) refused.push(`${metric} ${file} (${count}, recorded ${recorded})`);
+      else lowered[file] = count;
+    }
+    if (refused.length > 0) {
+      console.error(`${COMMAND}: refusing to add or raise entries:\n${refused.map((l) => `  ${l}`).join("\n")}`);
+      return 1;
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify({ [metric]: lowered }, null, 2) + "\n");
+    return 0;
+  }
+  const findings = [];
+  for (const [file, count] of Object.entries(byFile)) {
+    const allowed = baseline?.[metric]?.[file] ?? 0;
+    if (count > allowed) findings.push(`${metric} ${file} (${count}, allowed ${allowed})`);
+  }
+  const recorded = baseline?.[metric] ?? {};
+  const stale = Object.entries(recorded).filter(([file, count]) => (byFile[file] ?? 0) < count);
+  for (const line of findings) console.error(`  FAIL ${line}`);
+  for (const [file, count] of stale) console.error(`  stale ${metric} ${file} (now ${byFile[file] ?? 0}, recorded ${count}) - run ${COMMAND} --target ${target} --metric ${metric} --update-baseline`);
+  return findings.length > 0 || stale.length > 0 ? 1 : 0;
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const { target, metric, update } = parseArgs(argv);
+  if (!target) {
+    console.error(`usage: ${COMMAND} --target <name> [--metric <name>] [--update-baseline]`);
+    return 2;
+  }
+  let data;
+  try {
+    data = loadGuardData();
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  const metrics = metric ? [metric] : METRIC_KEYS.filter((key) => data.size?.[target]?.[key] !== undefined);
+  let exit = 0;
+  for (const name of metrics) exit = checkMetric(data, target, name, update) || exit;
+  return exit;
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(main());
+}

@@ -1,0 +1,89 @@
+// Purpose: lightweight source metrics for the size stages (no oxlint dependency).
+// Copy to scripts/shared/metrics.mjs in the target project, strip the .tmpl suffix.
+// Data inputs: thresholds come from guard-data.json `size` (see callers).
+// Approximation, documented: complexity is counted from branch keywords and logical
+// operators per function body; parameters from the declaration list; imports from
+// import/export-from specifier lines. The skeleton favours a complete, deterministic
+// pipeline over metric precision; a target may swap measureSource for an oxlint-based
+// measurement behind the same return shape: { complexity, params, depth, imports, lines }.
+const KEYWORDS = [
+  [/\bif\s*\(/g, "complexity"],
+  [/\bfor\s*\(/g, "complexity"],
+  [/\bwhile\s*\(/g, "complexity"],
+  [/\bcase\b/g, "complexity"],
+  [/\bcatch\b/g, "complexity"],
+  [/&&/g, "complexity"],
+  [/\|\|/g, "complexity"],
+  [/\?\./g, "depth"],
+];
+
+function countMatches(source, pattern) {
+  return [...source.matchAll(pattern)].length;
+}
+
+function functionBodies(source) {
+  const bodies = [];
+  const header = /\bfunction\b[^{]*\{|\([^)]*\)\s*(?::[^{]+)?\{/g;
+  let match;
+  while ((match = header.exec(source)) !== null) {
+    const open = source.indexOf("{", match.index);
+    if (open === -1) continue;
+    let depth = 0;
+    let end = open;
+    for (; end < source.length; end++) {
+      if (source[end] === "{") depth++;
+      if (source[end] === "}" && --depth === 0) break;
+    }
+    bodies.push({ params: match[0], start: open, end: end + 1 });
+  }
+  return bodies;
+}
+
+function paramsOf(header) {
+  const open = header.indexOf("(");
+  const close = header.indexOf(")", open);
+  if (open === -1 || close === -1) return 0;
+  const inside = header.slice(open + 1, close).trim();
+  return inside === "" ? 0 : inside.split(",").filter((part) => part.trim() !== "").length;
+}
+
+function maxDepth(source, start, end) {
+  let depth = 0;
+  let best = 0;
+  for (let index = start; index < end; index++) {
+    if (source[index] === "{") best = Math.max(best, ++depth);
+    if (source[index] === "}") depth--;
+  }
+  return best;
+}
+
+export function measureSource(source) {
+  const lines = source.split("\n").length;
+  const imports = countMatches(source, /^\s*(?:import|export)\b[^;\n]*\bfrom\s*["']/gm) + countMatches(source, /^\s*import\s*["']/gm);
+  let complexity = 1;
+  for (const [pattern, kind] of KEYWORDS) {
+    if (kind === "complexity") complexity += countMatches(source, pattern);
+  }
+  let params = 0;
+  let depth = 0;
+  for (const body of functionBodies(source)) {
+    params = Math.max(params, paramsOf(body.params));
+    depth = Math.max(depth, maxDepth(source, body.start, body.end) - 1);
+  }
+  return { complexity, params, depth, imports, lines };
+}
+
+export function violationsFor(file, metrics, thresholds) {
+  const violations = [];
+  const checks = [
+    ["complexity", metrics.complexity > (thresholds.complexity ?? Infinity)],
+    ["params", metrics.params > (thresholds.maxParams ?? Infinity)],
+    ["depth", metrics.depth > (thresholds.maxDepth ?? Infinity)],
+    ["imports", metrics.imports > (thresholds.maxImports ?? Infinity)],
+    ["fileLinesHard", metrics.lines > (thresholds.fileLinesHard ?? Infinity)],
+  ];
+  for (const [metric, exceeded] of checks) {
+    if (exceeded) violations.push({ rule: metric, file, value: metrics[metric === "fileLinesHard" ? "lines" : metric] });
+  }
+  return violations;
+}

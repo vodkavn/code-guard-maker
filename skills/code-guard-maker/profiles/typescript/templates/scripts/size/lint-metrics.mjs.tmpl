@@ -1,0 +1,82 @@
+// Purpose: staged-scope metrics gate (rung 2). Fails a staged source file only when
+// its measured metric exceeds the guard-data threshold AND exceeds the same metric
+// at HEAD (new or grown violations block; pre-existing debt stays with the baselines).
+// Copy to scripts/size/lint-metrics.mjs, strip the .tmpl suffix.
+// Data inputs: guard-data.json `size` (targets, roots, thresholds) and
+// `size.staged.sourcePattern` (regex string selecting staged source files).
+// Finding format: path:1: size/<metric>: wrong: fix
+// Usage: node scripts/size/lint-metrics.mjs --staged
+//         node scripts/size/lint-metrics.mjs --target <name>
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { measureSource, violationsFor } from "../shared/metrics.mjs";
+import { listSourceFiles, loadGuardData, printFindings } from "../shared/walk.mjs";
+
+const COMMAND = "node scripts/size/lint-metrics.mjs";
+
+function git(args) {
+  return execFileSync("git", args, { encoding: "utf8" });
+}
+
+function stagedFiles(data) {
+  const pattern = new RegExp(data.size?.staged?.sourcePattern ?? "\\.(ts|tsx|js|jsx|mjs)$");
+  const out = git(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"]);
+  return out.split("\0").filter((file) => file !== "" && pattern.test(file));
+}
+
+function headSource(file) {
+  try {
+    return git(["show", `HEAD:${file}`]);
+  } catch {
+    return "";
+  }
+}
+
+function targetOf(file, data) {
+  for (const [name, roots] of Object.entries(data.size?.roots ?? {})) {
+    if ((roots ?? []).some((root) => file.startsWith(`${root.replace(/\/$/, "")}/`))) return name;
+  }
+  return null;
+}
+
+function checkFile(data, file) {
+  const target = targetOf(file, data);
+  if (!target) return [];
+  const thresholds = data.size?.[target] ?? {};
+  const staged = violationsFor(file, measureSource(readFileSync(file, "utf8")), thresholds);
+  const head = headSource(file);
+  const headMetrics = head === "" ? null : measureSource(head);
+  return staged
+    .filter((v) => {
+      if (headMetrics === null) return true;
+      const key = v.rule === "fileLinesHard" ? "lines" : v.rule;
+      return v.value > (headMetrics[key] ?? 0);
+    })
+    .map((v) => ({ file, line: 1, rule: v.rule, message: `${v.rule}=${v.value} exceeds guard-data threshold for target ${target} and grew vs HEAD`, fix: "reduce the metric or record reviewed baseline debt" }));
+}
+
+export function main(argv = process.argv.slice(2)) {
+  let data;
+  try {
+    data = loadGuardData();
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  let files;
+  if (argv.includes("--staged")) {
+    files = stagedFiles(data);
+  } else {
+    const at = argv.indexOf("--target");
+    const target = at >= 0 ? argv[at + 1] : null;
+    const roots = target ? data.size?.roots?.[target] ?? [] : Object.values(data.size?.roots ?? {}).flat();
+    files = roots.flatMap((root) => listSourceFiles(root));
+  }
+  const findings = files.flatMap((file) => checkFile(data, file));
+  printFindings(findings, "size");
+  return findings.length > 0 ? 1 : 0;
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(main());
+}

@@ -1,0 +1,58 @@
+// Purpose: route contract gate (rung 2 test stage). Asserts the registered route
+// inventory equals the declared inventory, every route declares its expected
+// guards, and every declared domain expectation is present in the inventory data.
+// Copy to scripts/contract-tests/route-guard.test.mjs, strip the .tmpl suffix.
+// Data inputs: route inventory JSON (guard-data contractTests.inventory) and the
+// target-provided lister module (guard-data contractTests.listerModule) exporting
+// listRoutes() -> [{method, path, guards}]. Domain-invariant assertions beyond
+// inventory equality live in the inventory `expectations` table (SLOT data).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { listRoutes } from "SLOT_LISTER_MODULE";
+
+const INVENTORY_PATH = process.env.SLOT_INVENTORY_ENV ?? "SLOT_ROUTE_INVENTORY";
+
+function loadInventory() {
+  return JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
+}
+
+function keyOf(route) {
+  return `${String(route.method).toUpperCase()} ${route.path}`;
+}
+
+describe("route inventory", () => {
+  it("registered routes equal the declared inventory", async () => {
+    const inventory = loadInventory();
+    const registered = await listRoutes();
+    const expected = new Set((inventory.routes ?? []).map(keyOf));
+    const actual = new Set((registered ?? []).map(keyOf));
+    assert.deepEqual([...actual].sort(), [...expected].sort());
+  });
+
+  it("every route declares its expected guards", async () => {
+    const inventory = loadInventory();
+    const registered = new Map((await listRoutes()).map((route) => [keyOf(route), route]));
+    for (const route of inventory.routes ?? []) {
+      const found = registered.get(keyOf(route));
+      assert.ok(found, `${keyOf(route)} is not registered`);
+      for (const guard of route.guards ?? []) {
+        assert.ok(
+          (found.guards ?? []).includes(guard),
+          `${keyOf(route)} is missing guard ${guard}`,
+        );
+      }
+    }
+  });
+
+  it("every route carries its declared expectations", () => {
+    const inventory = loadInventory();
+    for (const route of inventory.routes ?? []) {
+      assert.ok(route.id, `route ${keyOf(route)} has no id`);
+      for (const expectation of route.expectations ?? []) {
+        assert.ok(expectation.kind, `route ${route.id} has an expectation without a kind`);
+        assert.ok(expectation.detail, `route ${route.id} expectation ${expectation.kind} has no detail`);
+      }
+    }
+  });
+});

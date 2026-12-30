@@ -1,0 +1,108 @@
+// Purpose: registry-driven whole-repo consistency checker (rung 2).
+// Copy to scripts/consistency/check-consistency.mjs, strip the .tmpl suffix.
+// Data inputs: guard-data.json `consistency.targets` (id -> root) and
+// `consistency.rules` (list of {id, kind, target, fix, params}).
+// Finding format: path:line: consistency/<id>: wrong: fix
+// Usage: node scripts/consistency/check-consistency.mjs [--all] [<file>...]
+// Approximation, documented: import edges come from a regex scan (shared/walk.mjs),
+// not a full parser. Rules needing resolved alias targets belong in oxlint custom
+// rules (rung 3) or a target-authored resolver behind extractImports.
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { extractImports, listSourceFiles, loadGuardData, matchGlob, printFindings } from "../shared/walk.mjs";
+
+const COMMAND = "node scripts/consistency/check-consistency.mjs";
+
+function filesForTarget(data, targetId, explicitFiles) {
+  if (explicitFiles && explicitFiles.length > 0) return explicitFiles;
+  const root = (data.consistency?.targets ?? {})[targetId];
+  if (!root) throw new Error(`consistency target not found in guard-data: ${targetId}`);
+  return listSourceFiles(root, { excludeGlobs: data.consistency?.excludeGlobs ?? [] });
+}
+
+function checkForbiddenImport(rule, file, source) {
+  const pattern = new RegExp(rule.params.specifierPattern);
+  return extractImports(source)
+    .filter((edge) => pattern.test(edge.specifier))
+    .map((edge) => ({ file, line: edge.line, rule: rule.id, message: `import "${edge.specifier}" is forbidden by rule ${rule.id}`, fix: rule.fix }));
+}
+
+function checkDeepRelative(rule, file, source) {
+  const maxUp = Number(rule.params.maxUp ?? 2);
+  return extractImports(source)
+    .filter((edge) => edge.specifier.startsWith("."))
+    .filter((edge) => edge.specifier.split("/").filter((part) => part === "..").length > maxUp)
+    .map((edge) => ({ file, line: edge.line, rule: rule.id, message: `relative import climbs ${maxUp}+ levels ("${edge.specifier}")`, fix: rule.fix }));
+}
+
+function checkExtensionfulImport(rule, file, source) {
+  const extensions = rule.params.extensions ?? [".js", ".ts", ".mjs", ".cjs"];
+  return extractImports(source)
+    .filter((edge) => extensions.some((ext) => edge.specifier.endsWith(ext)))
+    .map((edge) => ({ file, line: edge.line, rule: rule.id, message: `import "${edge.specifier}" carries a file extension`, fix: rule.fix }));
+}
+
+function checkForbiddenText(rule, file, source) {
+  const pattern = new RegExp(rule.params.pattern);
+  const findings = [];
+  source.split("\n").forEach((text, index) => {
+    if (pattern.test(text)) {
+      findings.push({ file, line: index + 1, rule: rule.id, message: `line matches forbidden pattern ${rule.params.pattern}`, fix: rule.fix });
+    }
+  });
+  return findings;
+}
+
+function checkFileName(rule, file) {
+  const name = basename(file);
+  if (rule.params.glob && !matchGlob(rule.params.glob, file)) return [];
+  const pattern = new RegExp(rule.params.pattern);
+  return pattern.test(name)
+    ? []
+    : [{ file, line: 1, rule: rule.id, message: `file name "${name}" does not match ${rule.params.pattern}`, fix: rule.fix }];
+}
+
+const DETECTORS = {
+  "forbidden-import": checkForbiddenImport,
+  "deep-relative": checkDeepRelative,
+  "extensionful-import": checkExtensionfulImport,
+  "forbidden-text": checkForbiddenText,
+  "file-name": checkFileName,
+};
+
+function runRule(rule, files) {
+  const detect = DETECTORS[rule.kind];
+  if (!detect) throw new Error(`unknown consistency rule kind "${rule.kind}" for rule ${rule.id} (fail closed)`);
+  const findings = [];
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    findings.push(...(rule.kind === "file-name" ? detect(rule, file) : detect(rule, file, source)));
+  }
+  return findings;
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const explicit = argv.filter((arg) => arg !== "--all");
+  let data;
+  try {
+    data = loadGuardData();
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  const rules = data.consistency?.rules ?? [];
+  const findings = [];
+  for (const rule of rules) {
+    findings.push(...runRule(rule, filesForTarget(data, rule.target, explicit)));
+  }
+  printFindings(findings, "consistency");
+  if (findings.length > 0) {
+    console.error(`${COMMAND}: ${findings.length} finding(s)`);
+    return 1;
+  }
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(main());
+}

@@ -1,0 +1,124 @@
+// Purpose: data-driven backend structure checker (rung 2): required dirs/files,
+// directory fan-out cap, forbidden exports per layer glob, import cycle detection
+// over relative edges. Copy to scripts/structure/check-backend-structure.mjs.
+// Data inputs: guard-data.json `structure.backend` {root, requiredDirs, requiredFiles,
+// dirFanoutMax, forbiddenExports:[{id, glob, pattern, fix}], baseline}.
+// Finding format: path:line: structure/<id>: wrong: fix
+// Usage: node scripts/structure/check-backend-structure.mjs [--strict] [--update-baseline]
+// Like the evidence checker, violations ratchet against a shrink-only baseline:
+// above-baseline fails, stale (below/empty) entries fail until --update-baseline lowers.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { runBaselineMode } from "../shared/baseline.mjs";
+import { extractImports, listSourceFiles, loadGuardData, matchGlob, printFindings } from "../shared/walk.mjs";
+
+const COMMAND = "node scripts/structure/check-backend-structure.mjs";
+
+function checkShape(cfg) {
+  const findings = [];
+  for (const dir of cfg.requiredDirs ?? []) {
+    if (!existsSync(join(cfg.root, dir))) {
+      findings.push({ file: join(cfg.root, dir), line: 1, rule: "required-dir", message: `required directory ${dir} is missing`, fix: "create the directory per guard-data structure.backend.requiredDirs" });
+    }
+  }
+  for (const file of cfg.requiredFiles ?? []) {
+    if (!existsSync(join(cfg.root, file))) {
+      findings.push({ file: join(cfg.root, file), line: 1, rule: "required-file", message: `required file ${file} is missing`, fix: "create the file per guard-data structure.backend.requiredFiles" });
+    }
+  }
+  return findings;
+}
+
+function checkFanout(cfg, files) {
+  const max = Number(cfg.dirFanoutMax ?? Infinity);
+  if (!Number.isFinite(max)) return [];
+  const perDir = new Map();
+  for (const file of files) {
+    const dir = dirname(file);
+    perDir.set(dir, (perDir.get(dir) ?? 0) + 1);
+  }
+  return [...perDir.entries()]
+    .filter(([, count]) => count > max)
+    .map(([dir, count]) => ({ file: dir, line: 1, rule: "dir-fanout", message: `${count} source files in one directory (max ${max})`, fix: "split the directory by subject" }));
+}
+
+function checkForbiddenExports(cfg, files) {
+  const findings = [];
+  for (const rule of cfg.forbiddenExports ?? []) {
+    const pattern = new RegExp(rule.pattern);
+    for (const file of files.filter((candidate) => matchGlob(rule.glob, candidate))) {
+      readFileSync(file, "utf8").split("\n").forEach((text, index) => {
+        if (pattern.test(text)) {
+          findings.push({ file, line: index + 1, rule: rule.id, message: `export matches forbidden pattern ${rule.pattern}`, fix: rule.fix });
+        }
+      });
+    }
+  }
+  return findings;
+}
+
+function resolveRelative(fromFile, specifier, known) {
+  if (!specifier.startsWith(".")) return null;
+  const base = resolve(join(dirname(fromFile), specifier));
+  const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, join(base, "index.ts")];
+  return candidates.map((c) => relative(process.cwd(), c)).find((c) => known.has(c)) ?? null;
+}
+
+function checkCycles(cfg, files) {
+  if (!cfg.cycleCheck) return [];
+  const known = new Set(files);
+  const graph = new Map();
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    graph.set(file, extractImports(source).map((e) => resolveRelative(file, e.specifier, known)).filter(Boolean));
+  }
+  const findings = [];
+  const state = new Map();
+  const visit = (node, trail) => {
+    state.set(node, "open");
+    for (const next of graph.get(node) ?? []) {
+      if (state.get(next) === "open") {
+        findings.push({ file: node, line: 1, rule: "import-cycle", message: `import cycle: ${[...trail, node, next].join(" -> ")}`, fix: "break the cycle by inverting the dependency or extracting the shared part" });
+      } else if (!state.has(next)) {
+        visit(next, [...trail, node]);
+      }
+    }
+    state.set(node, "closed");
+  };
+  for (const file of files) if (!state.has(file)) visit(file, []);
+  return findings;
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const update = argv.includes("--update-baseline");
+  let data;
+  try {
+    data = loadGuardData();
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  const cfg = data.structure?.backend ?? {};
+  if (!cfg.root) {
+    console.error(`${COMMAND}: guard-data structure.backend.root missing (fail closed)`);
+    return 2;
+  }
+  const files = listSourceFiles(cfg.root);
+  const findings = [
+    ...checkShape(cfg),
+    ...checkFanout(cfg, files),
+    ...checkForbiddenExports(cfg, files),
+    ...checkCycles(cfg, files),
+  ];
+  printFindings(findings, "structure");
+  return runBaselineMode({
+    mode: update ? "update" : "check",
+    violations: findings,
+    baselinePath: cfg.baseline ?? "scripts/baselines/structure/backend-structure.json",
+    commandHint: COMMAND,
+  });
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(main());
+}

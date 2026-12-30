@@ -1,3 +1,9 @@
+// Full gate (check-full). Fail-fast: the first failing stage exits the run.
+// Every scripts/... path below ships as a template under templates/scripts/
+// (typecheck maps from templates/typecheck.mjs.tmpl and contract-tests from
+// templates/contract-tests/ per PROFILE.md section 3).
+// SLOT commands are replaced at install time; a SLOT command left in place
+// fails loudly (command not found) instead of passing silently.
 import { spawnSync } from "node:child_process";
 
 const SRC_ROOTS = ["SLOT_SRC_ROOT"];
@@ -10,7 +16,10 @@ function run(command, args) {
 run("pnpm", ["exec", "oxfmt", "--check", "."]);
 run("pnpm", ["exec", "oxlint", ".", "--max-warnings=0"]);
 run("pnpm", ["exec", "oxlint", "--type-aware", "--max-warnings=0", "-c", ".oxlintrc.types.json", "--disable-nested-config", ...SRC_ROOTS]);
-run("node", ["scripts/consistency/check-consistency.mjs"]);
+run("pnpm", ["exec", "oxlint", "-c", "scripts/test-quality/lint-tests-gate.oxlintrc.json", "--disable-nested-config", ...SRC_ROOTS]);
+run("node", ["scripts/consistency/check-consistency.mjs", "--all"]);
+run("node", ["scripts/structure/check-backend-structure.mjs", "--strict"]);
+run("node", ["scripts/structure/check-frontend-structure.mjs", "--strict"]);
 run("node", ["scripts/structure/check-schema-naming.mjs"]);
 run("node", ["scripts/size/check-size-baselines.mjs", "--target", "SLOT_TARGET_NAME"]);
 run("node", ["scripts/ratchet/check-ratchets.mjs"]);
@@ -18,4 +27,8 @@ run("node", ["scripts/ratchet/check-ratchets.mjs", "--duplication"]);
 run("node", ["scripts/residue/check-residue.mjs", "--check-baseline", "--strict"]);
 run("node", ["scripts/security/check-lockfile-advisories.mjs"]);
 run("node", ["scripts/test-quality/check-coverage-floors.mjs"]);
+run("SLOT_GENERATED_DRIFT_COMMAND");
+run("SLOT_SCHEMA_GATE_COMMAND");
+run("node", ["--test", "SLOT_GUARD_TEST_GLOB"]);
+run("node", ["--test", "scripts/contract-tests/route-guard.test.mjs"]);
 run("node", ["scripts/tools/typecheck.mjs", ...process.argv.slice(2)]);

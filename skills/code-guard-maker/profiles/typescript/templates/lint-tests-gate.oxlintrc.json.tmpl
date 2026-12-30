@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "overrides": [
+    {
+      "files": ["SLOT_TEST_GLOB"],
+      "plugins": ["jest"],
+      "rules": {
+        "jest/expect-expect": [
+          "error",
+          {
+            "assertFunctionNames": ["SLOT_ASSERT_FUNCTION_NAME"]
+          }
+        ],
+        "jest/no-identical-title": "error"
+      }
+    }
+  ],
+  "ignorePatterns": ["**/dist/**", "**/node_modules/**", "SLOT_GENERATED_GLOB"]
+}

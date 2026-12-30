@@ -1,0 +1,92 @@
+// Purpose: shrink-only baseline plumbing shared by the whole-repo script stages.
+// Copy to scripts/shared/baseline.mjs in the target project, strip the .tmpl suffix.
+// Data inputs: none of its own; callers pass a baseline JSON path. Baseline shape:
+//   { "<rule>": { "<file>": <count> } }
+// Finding/violation shape everywhere: { rule, file } (line optional, defaults to 1 when printed).
+// Semantics: a count above baseline fails; a count below baseline is stale shrinkable
+// debt and fails too until an update lowers it; an update refuses growth and new entries.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
+export function loadBaseline(path) {
+  if (!existsSync(path)) return {};
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+export function countViolations(violations) {
+  const counts = {};
+  for (const violation of violations) {
+    counts[violation.rule] ??= {};
+    counts[violation.rule][violation.file] = (counts[violation.rule][violation.file] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function applyBaseline(violations, baseline) {
+  const current = countViolations(violations);
+  const failing = [];
+  const shrinkable = [];
+  for (const [rule, files] of Object.entries(current)) {
+    for (const [file, count] of Object.entries(files)) {
+      const allowed = baseline?.[rule]?.[file] ?? 0;
+      if (count > allowed) failing.push(`${rule} ${file} (${count}, allowed ${allowed})`);
+      if (count < allowed) shrinkable.push(`${rule} ${file} (${count}, recorded ${allowed})`);
+    }
+  }
+  for (const [rule, files] of Object.entries(baseline ?? {})) {
+    for (const [file, allowed] of Object.entries(files ?? {})) {
+      if (!current?.[rule]?.[file]) shrinkable.push(`${rule} ${file} (0, recorded ${allowed})`);
+    }
+  }
+  return { failing, shrinkable };
+}
+
+export function lowerBaseline(baseline, current) {
+  const lowered = {};
+  const refused = [];
+  for (const [rule, files] of Object.entries(current ?? {})) {
+    lowered[rule] = {};
+    for (const [file, count] of Object.entries(files ?? {})) {
+      const recorded = baseline?.[rule]?.[file];
+      if (recorded === undefined) {
+        refused.push(`${rule} ${file} (${count}, no baseline entry)`);
+        lowered[rule][file] = count;
+      } else if (count > recorded) {
+        refused.push(`${rule} ${file} (${count}, recorded ${recorded})`);
+        lowered[rule][file] = recorded;
+      } else {
+        lowered[rule][file] = count;
+      }
+    }
+  }
+  return { baseline: lowered, refused };
+}
+
+export function writeJson(path, value) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(value, null, 2) + "\n");
+}
+
+// Shared verdict for check/update modes. mode: "check" | "update".
+// Returns the process exit code; callers print the command name in messages.
+export function runBaselineMode({ mode, violations, baselinePath, commandHint }) {
+  const baseline = loadBaseline(baselinePath);
+  if (mode === "update") {
+    const current = countViolations(violations);
+    const { baseline: lowered, refused } = lowerBaseline(baseline, current);
+    if (refused.length > 0) {
+      console.error(`refusing to add or raise entries:\n${refused.map((line) => `  ${line}`).join("\n")}`);
+      return 1;
+    }
+    writeJson(baselinePath, lowered);
+    console.log(`${commandHint}: baseline lowered in ${baselinePath}`);
+    return 0;
+  }
+  const { failing, shrinkable } = applyBaseline(violations, baseline);
+  if (failing.length > 0 || shrinkable.length > 0) {
+    for (const line of failing) console.error(`  FAIL ${line}`);
+    for (const line of shrinkable) console.error(`  stale ${line} - run ${commandHint} --update-baseline`);
+    return 1;
+  }
+  return 0;
+}

@@ -1,0 +1,99 @@
+// Purpose: escape-hatch ratchet (rung 2). Counts data-declared escape-hatch patterns
+// per file against a shrink-only baseline; --duplication counts jscpd clones the
+// same way. Copy to scripts/ratchet/check-ratchets.mjs, strip the .tmpl suffix.
+// Data inputs: guard-data.json `ratchet` {patterns:[{id,regex,fix}], sources,
+// baseline} and `duplication` {minLines, minTokens, command, baseline, roots}.
+// Finding format: path:1: ratchet/<id>: wrong: fix
+// Usage: node scripts/ratchet/check-ratchets.mjs [--duplication] [--update-baseline]
+// A missing duplication tool fails closed (exit 2), never a silent pass.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runBaselineMode } from "../shared/baseline.mjs";
+import { listSourceFiles, loadGuardData, printFindings } from "../shared/walk.mjs";
+
+const COMMAND = "node scripts/ratchet/check-ratchets.mjs";
+
+function patternViolations(data) {
+  const cfg = data.ratchet ?? {};
+  const violations = [];
+  const files = (cfg.sources ?? []).flatMap((root) => listSourceFiles(root));
+  for (const pattern of cfg.patterns ?? []) {
+    const regex = new RegExp(pattern.regex, "g");
+    for (const file of files) {
+      const source = readFileSync(file, "utf8");
+      const hits = [...source.matchAll(regex)].length;
+      for (let index = 0; index < hits; index++) violations.push({ rule: pattern.id, file });
+    }
+  }
+  return violations;
+}
+
+export function duplicationViolations(report) {
+  const violations = [];
+  for (const clone of report?.duplicates ?? []) {
+    for (const side of [clone.firstFile, clone.secondFile]) {
+      const file = side?.name ?? side?.filename ?? "";
+      if (file !== "") violations.push({ rule: "duplicate-clone", file });
+    }
+  }
+  return violations;
+}
+
+function duplicationMeasure(data) {
+  const cfg = data.duplication ?? {};
+  const bin = cfg.command ?? "SLOT_JSCPD_COMMAND";
+  const dir = mkdtempSync(join(tmpdir(), "jscpd-"));
+  try {
+    execFileSync(
+      bin,
+      [
+        ...(cfg.roots ?? []),
+        "--min-lines", String(cfg.minLines ?? "SLOT_MIN_LINES"),
+        "--min-tokens", String(cfg.minTokens ?? "SLOT_MIN_TOKENS"),
+        "--reporters", "json",
+        "--output", dir,
+      ],
+      { stdio: "pipe", maxBuffer: 512 * 1024 * 1024 },
+    );
+    return duplicationViolations(JSON.parse(readFileSync(join(dir, "jscpd-report.json"), "utf8")));
+  } catch (error) {
+    if (error?.code === "ENOENT") throw new Error(`duplication tool not found: ${bin} (NOT CHECKED)`);
+    throw error;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const update = argv.includes("--update-baseline");
+  const duplication = argv.includes("--duplication");
+  let data;
+  try {
+    data = loadGuardData();
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  let violations;
+  let baselinePath;
+  try {
+    violations = duplication ? duplicationMeasure(data) : patternViolations(data);
+  } catch (error) {
+    console.error(`${COMMAND}: ${error.message}`);
+    return 2;
+  }
+  baselinePath = duplication
+    ? data.duplication?.baseline ?? "scripts/baselines/ratchet/duplication.json"
+    : data.ratchet?.baseline ?? "scripts/baselines/ratchet/escape-hatches.json";
+  if (!duplication) {
+    const fixes = Object.fromEntries((data.ratchet?.patterns ?? []).map((p) => [p.id, p.fix]));
+    printFindings(violations.map((v) => ({ ...v, line: 1, message: `${v.rule} escape-hatch occurrence`, fix: fixes[v.rule] })), "ratchet");
+  }
+  return runBaselineMode({ mode: update ? "update" : "check", violations, baselinePath, commandHint: COMMAND });
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  process.exit(main());
+}
