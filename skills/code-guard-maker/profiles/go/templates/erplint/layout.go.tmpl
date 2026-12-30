@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"golang.org/x/tools/go/analysis"
 )
 
 // layoutPath is the canonical data file, searched upward from the working dir.
@@ -60,6 +62,20 @@ type layout struct {
 			MustNotLinkSymbols []string `json:"mustNotLinkSymbols"`
 		} `json:"binaries"`
 	} `json:"functions"`
+	TestGuards struct {
+		UnitMaxAssertions string `json:"unitMaxAssertions"`
+		UnitMaxLines      string `json:"unitMaxLines"`
+		DbMaxAssertions   string `json:"dbMaxAssertions"`
+		DbMaxLines        string `json:"dbMaxLines"`
+	} `json:"testGuards"`
+	Performance struct {
+		QueryCallNames []string `json:"queryCallNames"`
+		QueryBudgets   []struct {
+			ID            string `json:"id"`
+			Route         string `json:"route"`
+			MaxStatements string `json:"maxStatements"`
+		} `json:"queryBudgets"`
+	} `json:"performance"`
 	ClockPackage string `json:"clockPackage"`
 }
 
@@ -132,5 +148,14 @@ func mustLoadLayout() layoutLoader {
 			return nil, err
 		}
 		return cached, nil
+	}
+}
+
+// runner adapts the error-only run shape used by every analyzer in this
+// package to the current golang.org/x/tools Analyzer.Run signature
+// (func(*analysis.Pass) (any, error)). Wrap each analyzer's Run in runner(...).
+func runner(run func(*analysis.Pass) error) func(*analysis.Pass) (any, error) {
+	return func(pass *analysis.Pass) (any, error) {
+		return nil, run(pass)
 	}
 }

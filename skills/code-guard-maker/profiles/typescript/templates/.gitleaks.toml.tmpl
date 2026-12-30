@@ -1,0 +1,12 @@
+# Secret scanning defaults (PROFILE.md section 7). Copy to .gitleaks.toml.
+# Every allowlist path requires a matching exemptions-registry entry (section 9).
+title = "code-guard secrets"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Paths allowlisted through the exemptions registry (PROFILE.md section 9)"
+paths = [
+  '''SLOT_GITLEAKS_ALLOWLIST_PATH''',
+]

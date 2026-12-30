@@ -3,6 +3,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 
@@ -12,7 +13,18 @@ import (
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "-V=full" {
-		if _, err := fmt.Fprintf(os.Stdout, "SLOT_ANALYZER_TOOL slot-analyzers\n"); err != nil {
+		// go vet reads the tool identity as: <name> version devel buildID=<hex>.
+		self, err := os.Executable()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "slot-analyzers:", err)
+			os.Exit(2)
+		}
+		binary, err := os.ReadFile(self)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "slot-analyzers:", err)
+			os.Exit(2)
+		}
+		if _, err := fmt.Fprintf(os.Stdout, "SLOT_ANALYZER_TOOL version devel buildID=%x\n", sha256.Sum256(binary)); err != nil {
 			fmt.Fprintln(os.Stderr, "slot-analyzers:", err)
 			os.Exit(2)
 		}
@@ -27,5 +39,6 @@ func main() {
 func analyzers(load layoutLoader) []*analysis.Analyzer {
 	return []*analysis.Analyzer{
 		newExampleSecretCompare(load),
+		newExampleTestSize(load),
 	}
 }

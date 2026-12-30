@@ -31,7 +31,7 @@ def _operand_name(node) -> str:
     return ""
 
 
-SUPPRESSION_RE = re.compile(r"#\s*(noqa\b|type:\s*ignore\b|mypy:\s*(disable|ignore)\b)")
+SUPPRESSION_RE = re.compile(r"#\s*(noqa\b|type:\s*ignore\b|mypy:\s*(disable|ignore)\b|nosec\b)")
 
 
 def no_print_in_service(tree, source, path, data):
@@ -125,10 +125,104 @@ def no_float_for_money(tree, source, path, data):
     return findings
 
 
+def _call_name(node) -> str:
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return ""
+
+
+def _body_nodes(statements):
+    stack = list(statements)
+    while stack:
+        node = stack.pop()
+        yield node
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                continue
+            stack.append(child)
+
+
+def test_no_assertion(tree, source, path, data):
+    prefixes = tuple(data.get("assert_call_prefixes") or ["assert", "expect", "raises"])
+    findings = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if not node.name.startswith("test_"):
+            continue
+        has_assertion = any(
+            isinstance(child, ast.Assert)
+            or (isinstance(child, ast.Call) and _call_name(child).startswith(prefixes))
+            for child in _body_nodes(node.body)
+        )
+        if not has_assertion:
+            findings.append(
+                Finding(
+                    path,
+                    node.lineno,
+                    "guard/test-no-assertion",
+                    "test function has no assertion: assert on the outcome, directly or through a named assert helper",
+                )
+            )
+    return findings
+
+
+def test_tautology(tree, source, path, data):
+    findings = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assert):
+            continue
+        culprit = False
+        if isinstance(node.test, ast.Constant):
+            culprit = True
+        elif isinstance(node.test, ast.Compare) and len(node.test.ops) == 1 and isinstance(node.test.ops[0], ast.Eq):
+            left, right = node.test.left, node.test.comparators[0]
+            if type(left) is type(right) and (
+                (isinstance(left, ast.Name) and left.id == right.id)
+                or (isinstance(left, ast.Constant) and left.value == right.value)
+            ):
+                culprit = True
+        if culprit:
+            findings.append(
+                Finding(
+                    path,
+                    node.lineno,
+                    "guard/test-tautology",
+                    "assertion compares a value with itself or asserts a constant: assert on the computed outcome instead",
+                )
+            )
+    return findings
+
+
+def no_query_in_loop(tree, source, path, data):
+    query_names = set(data.get("query_call_names") or ["query", "execute", "find_many", "find_all"])
+    findings = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+            continue
+        for child in _body_nodes(node.body):
+            if isinstance(child, ast.Call) and _call_name(child) in query_names:
+                findings.append(
+                    Finding(
+                        path,
+                        child.lineno,
+                        "guard/no-query-in-loop",
+                        "data-access call inside a loop (N+1 shape): batch the read with one query for the whole collection, or record an exemption with the bound",
+                    )
+                )
+    return findings
+
+
 RULES = [
     ("guard/no-print-in-service", no_print_in_service),
     ("guard/no-secret-equality", no_secret_equality),
     ("guard/no-swallowed-except", no_swallowed_except),
     ("guard/no-suppression-comment", no_suppression_comment),
     ("guard/no-float-for-money", no_float_for_money),
+    ("guard/test-no-assertion", test_no_assertion),
+    ("guard/test-tautology", test_tautology),
+    ("guard/no-query-in-loop", no_query_in_loop),
 ]

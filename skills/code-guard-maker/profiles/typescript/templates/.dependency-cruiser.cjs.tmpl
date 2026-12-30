@@ -1,0 +1,34 @@
+// Resolved dependency graph (PROFILE.md section 6). Layer rules are generated
+// from scripts/guard-data.json `layers` at config load, so the guard-data table
+// stays the single source. Layer `path` values are path regex fragments
+// (dependency-cruiser semantics): keep them aligned with the path globs the
+// per-file rules use, and re-verify at adoption time.
+const { readFileSync } = require("node:fs");
+
+const data = JSON.parse(readFileSync("scripts/guard-data.json", "utf8"));
+const layers = data.layers ?? [];
+const pathOf = (id) => layers.find((layer) => layer.id === id)?.path;
+
+const layerRules = layers.map((layer) => ({
+  name: `${layer.id}-downward-only`,
+  severity: "error",
+  from: { path: layer.path },
+  to: {
+    pathNot: [layer.path, ...(layer.mayImport ?? [])].map((entry) =>
+      entry === layer.path ? entry : pathOf(entry) ?? entry,
+    ),
+  },
+}));
+
+const exclude = (data.consistency?.excludeGlobs ?? []).join("|");
+
+module.exports = {
+  forbidden: [
+    { name: "no-circular", severity: "warn", from: {}, to: { circular: true } },
+    ...layerRules,
+  ],
+  options: {
+    tsConfig: { fileName: "tsconfig.json" },
+    ...(exclude ? { doNotFollow: { path: exclude } } : {}),
+  },
+};

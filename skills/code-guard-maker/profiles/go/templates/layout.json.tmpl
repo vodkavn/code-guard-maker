@@ -63,6 +63,19 @@
     "perStageMs": { "SLOT_STAGE_NAME": "SLOT_STAGE_BUDGET_MS" }
   },
   "clockPackage": "SLOT_CLOCK_PACKAGE",
+  "archLint": { "enabled": "SLOT_ARCH_LINT_ENABLED", "config": "SLOT_ARCH_LINT_CONFIG" },
+  "testGuards": {
+    "unitMaxAssertions": "SLOT_TESTSIZE_UNIT_ASSERTIONS",
+    "unitMaxLines": "SLOT_TESTSIZE_UNIT_LINES",
+    "dbMaxAssertions": "SLOT_TESTSIZE_DB_ASSERTIONS",
+    "dbMaxLines": "SLOT_TESTSIZE_DB_LINES"
+  },
+  "performance": {
+    "queryCallNames": ["SLOT_QUERY_CALL_NAME"],
+    "queryBudgets": [
+      { "id": "SLOT_QUERY_BUDGET_ID", "route": "SLOT_QUERY_BUDGET_ROUTE", "maxStatements": "SLOT_QUERY_BUDGET_MAX" }
+    ]
+  },
   "lintExemptions": {
     "description": "SLOT_EXEMPTIONS_DESCRIPTION",
     "entries": [

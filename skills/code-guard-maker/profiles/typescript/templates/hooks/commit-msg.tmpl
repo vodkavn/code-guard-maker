@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+# Optional commit-message gate (PROFILE.md section 10). Installs only when the
+# target selects Conventional Commits (guard-data commitConvention).
+set -e
+
+pnpm exec commitlint --edit "$1"

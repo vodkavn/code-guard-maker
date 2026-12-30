@@ -13,8 +13,10 @@ dev = [
   "mypy",
   "import-linter",
   "vulture",
+  "bandit",
   "pip-audit",
   "coverage",
+  "pytest",
 ]
 
 [tool.ruff]
@@ -33,6 +35,8 @@ select = [
   "RUF",
   "C9",
   "PLR",
+  "PT",
+  "S",
   "SLOT_RULE_CATEGORY",
 ]
 ignore = ["SLOT_IGNORED_RULE"]
@@ -79,10 +83,17 @@ modules = [
   "SLOT_LOW_LAYER",
 ]
 
+[tool.bandit]
+skips = ["SLOT_BANDIT_SKIP"]
+
 [tool.vulture]
 min_confidence = "SLOT_VULTURE_MIN_CONFIDENCE"
 exclude = ["SLOT_EXCLUDE_GLOB"]
 paths = ["SLOT_SRC_ROOT"]
+
+[tool.pytest.ini_options]
+testpaths = ["SLOT_TEST_ROOT"]
+markers = ["SLOT_TEST_TIER_MARKER"]
 
 [tool.coverage.run]
 source = ["SLOT_SRC_ROOT"]

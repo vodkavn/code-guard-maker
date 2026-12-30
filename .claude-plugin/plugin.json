@@ -1,7 +1,7 @@
 {
   "name": "code-guard-maker",
   "description": "Builds a complete guard-lint system for a new project (discover, generate, seed-verify), extensible per language through profiles for TypeScript, Go, and Python.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "license": "MIT",
   "keywords": ["lint", "guard-lint", "code-quality", "typescript", "go", "python"],
   "author": {

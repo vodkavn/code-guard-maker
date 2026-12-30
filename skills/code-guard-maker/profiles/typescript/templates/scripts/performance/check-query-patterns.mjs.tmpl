@@ -1,0 +1,89 @@
+// Surface: shared
+// Query-pattern audit (PROFILE.md section 7): rung-2 heuristic scan for
+// data-access calls inside loops — the N+1 shape. A call whose name is listed
+// in guard-data `performance.queryCallNames` (for example findMany,
+// findUnique, query) appearing while a for/while/map/forEach block is open
+// produces one finding per call site: batch the read (one query with an `in`
+// list or a join/include) instead of querying per row.
+// Heuristic limits (PROFILE.md section 14): brace counting is lexical, so
+// braces inside strings/comments can skew block tracking; queries hidden in
+// helper functions called from the loop are invisible here and belong to the
+// scaling query-count tests in PROFILE.md section 11. Both limits are why
+// this audit is a tripwire, not proof of absence.
+// Finding format: path:line: rule: what is wrong: what to do. Exit 1 on any finding.
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const DATA_PATH = "scripts/guard-data.json";
+if (!existsSync(DATA_PATH)) {
+  console.error(`check-query-patterns: guard data not found: ${DATA_PATH} (fail closed)`);
+  process.exit(2);
+}
+const data = JSON.parse(readFileSync(DATA_PATH, "utf8"));
+const cfg = data.performance ?? {};
+const roots = cfg.roots ?? data.srcRoots ?? [];
+const queryNames = cfg.queryCallNames ?? [];
+if (queryNames.length === 0) {
+  console.error("check-query-patterns: performance.queryCallNames is empty in guard data (fail closed)");
+  process.exit(2);
+}
+const queryCall = new RegExp(`\\b(${queryNames.join("|")})\\s*\\(`);
+const loopStart = /\b(for|while)\s*\(/;
+const loopCallback = /\.(map|forEach|flatMap)\s*\(/;
+const excludeGlobs = data.consistency?.excludeGlobs ?? [];
+const testFile = /\.(test|spec)\./;
+
+function isExcluded(rel) {
+  return excludeGlobs.some((glob) => rel.includes(glob.replaceAll("**", "")));
+}
+
+function* walk(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git") continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) yield* walk(full);
+    else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name) && !testFile.test(entry.name)) yield full;
+  }
+}
+
+const findings = [];
+for (const root of roots) {
+  if (!existsSync(root)) continue;
+  for (const full of walk(root)) {
+    const rel = relative(".", full).split("\\").join("/");
+    if (isExcluded(rel)) continue;
+    const lines = readFileSync(full, "utf8").split("\n");
+    let depth = 0;
+    let loopDepths = [];
+    let pendingLoop = false;
+    lines.forEach((line, index) => {
+      if (loopStart.test(line) || loopCallback.test(line)) pendingLoop = true;
+      const opens = (line.match(/\{/g) ?? []).length;
+      const closes = (line.match(/\}/g) ?? []).length;
+      if (pendingLoop && opens > 0) {
+        loopDepths.push(depth + opens);
+        pendingLoop = false;
+      }
+      loopDepths = loopDepths.filter((d) => depth < d || opens > 0);
+      if (loopDepths.length > 0 && queryCall.test(line)) {
+        findings.push(
+          `${rel}:${index + 1}: perf/query-in-loop: data-access call inside a loop (N+1 shape): batch the read for the whole collection (one query with an in-list, a join/include, or a loader)`,
+        );
+      }
+      depth += opens - closes;
+      loopDepths = loopDepths.filter((d) => depth >= d);
+      if (depth <= 0) {
+        depth = 0;
+        loopDepths = [];
+        pendingLoop = false;
+      }
+    });
+  }
+}
+
+for (const finding of findings) console.log(finding);
+if (findings.length > 0) {
+  console.error(`check-query-patterns: ${findings.length} finding(s)`);
+  process.exit(1);
+}
+console.log("check-query-patterns: ok");

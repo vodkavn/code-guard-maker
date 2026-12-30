@@ -1,0 +1,11 @@
+# Opt-in component architecture rules (PROFILE.md section 6). Copy to
+# .go-arch-lint.yml only when the layout archLint slot is enabled. The key
+# shape follows the installed go-arch-lint version; re-verify at adoption time.
+version: 1
+components:
+  SLOT_COMPONENT_NAME:
+    path: SLOT_COMPONENT_PATH
+deps:
+  SLOT_COMPONENT_NAME:
+    imports:
+      - SLOT_ALLOWED_IMPORT

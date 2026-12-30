@@ -1,0 +1,174 @@
+// LAST RESORT (rung 3 of PROFILE.md section 4): worked test-size analyzer.
+// Author duties: record why rung 1 (thelper/testifylint/usetesting stock
+// linters) cannot express per-test ceilings; keep the analysistest fixtures
+// under testdata/testsize current; every report names the fix.
+// Counting simplifications versus a full test-facts analyzer (documented in
+// PROFILE.md section 14): assertion calls are recognised by name only
+// (assert*/expect* helpers, require/assert/checktest selectors, t.Error-style
+// failures), helper calls are followed zero hops, subtest bodies count into
+// the enclosing test, and body lines count every line from signature to
+// closing brace including blanks and comments.
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"strconv"
+	"strings"
+
+	"golang.org/x/tools/go/analysis"
+)
+
+// Fallback ceilings used when no layout data is loaded (analysistest runs).
+// Layout `testGuards` values override these when present.
+const (
+	fallbackUnitAssertions = "SLOT_TESTSIZE_UNIT_ASSERTIONS"
+	fallbackUnitLines      = "SLOT_TESTSIZE_UNIT_LINES"
+	fallbackDbAssertions   = "SLOT_TESTSIZE_DB_ASSERTIONS"
+	fallbackDbLines        = "SLOT_TESTSIZE_DB_LINES"
+)
+
+type sizeCeilings struct {
+	unitAssertions int
+	unitLines      int
+	dbAssertions   int
+	dbLines        int
+}
+
+func parseCeiling(value, fallback string) (int, error) {
+	if value == "" {
+		value = fallback
+	}
+	return strconv.Atoi(value)
+}
+
+func ceilingsFromLayout(load layoutLoader) (sizeCeilings, error) {
+	c := sizeCeilings{}
+	var err error
+	unitAssertions, unitLines := fallbackUnitAssertions, fallbackUnitLines
+	dbAssertions, dbLines := fallbackDbAssertions, fallbackDbLines
+	if load != nil {
+		lay, lerr := load()
+		if lerr != nil {
+			return c, lerr
+		}
+		if lay.TestGuards.UnitMaxAssertions != "" {
+			unitAssertions = lay.TestGuards.UnitMaxAssertions
+		}
+		if lay.TestGuards.UnitMaxLines != "" {
+			unitLines = lay.TestGuards.UnitMaxLines
+		}
+		if lay.TestGuards.DbMaxAssertions != "" {
+			dbAssertions = lay.TestGuards.DbMaxAssertions
+		}
+		if lay.TestGuards.DbMaxLines != "" {
+			dbLines = lay.TestGuards.DbMaxLines
+		}
+	}
+	if c.unitAssertions, err = parseCeiling(unitAssertions, fallbackUnitAssertions); err != nil {
+		return c, fmt.Errorf("testGuards.unitMaxAssertions: %w", err)
+	}
+	if c.unitLines, err = parseCeiling(unitLines, fallbackUnitLines); err != nil {
+		return c, fmt.Errorf("testGuards.unitMaxLines: %w", err)
+	}
+	if c.dbAssertions, err = parseCeiling(dbAssertions, fallbackDbAssertions); err != nil {
+		return c, fmt.Errorf("testGuards.dbMaxAssertions: %w", err)
+	}
+	if c.dbLines, err = parseCeiling(dbLines, fallbackDbLines); err != nil {
+		return c, fmt.Errorf("testGuards.dbMaxLines: %w", err)
+	}
+	return c, nil
+}
+
+func tierOf(file *ast.File) string {
+	for _, group := range file.Comments {
+		for _, comment := range group.List {
+			text := comment.Text
+			if !strings.Contains(text, "go:build") {
+				continue
+			}
+			for _, tag := range []string{"e2e", "parity", "db", "aws"} {
+				if strings.Contains(text, " "+tag) || strings.Contains(text, "("+tag) || strings.Contains(text, tag+" ") || strings.Contains(text, tag+")") {
+					return tag
+				}
+			}
+		}
+	}
+	return "unit"
+}
+
+func isAssertionCall(call *ast.CallExpr) bool {
+	name := nameOfExpr(call.Fun)
+	if name == "" {
+		return false
+	}
+	if strings.HasPrefix(name, "assert") || strings.HasPrefix(name, "expect") {
+		return true
+	}
+	switch name {
+	case "Error", "Errorf", "Fatal", "Fatalf", "Fail", "FailNow",
+		"Equal", "Contains", "NoError", "ErrorIs", "True", "False", "ElementsMatch":
+		return true
+	}
+	if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok {
+		if id, ok := sel.X.(*ast.Ident); ok {
+			switch id.Name {
+			case "require", "assert", "checktest":
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func countTestBody(pass *analysis.Pass, fn *ast.FuncDecl) (assertions, lines int) {
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			return false
+		}
+		if call, ok := n.(*ast.CallExpr); ok && isAssertionCall(call) {
+			assertions++
+		}
+		return true
+	})
+	start := pass.Fset.Position(fn.Pos()).Line
+	end := pass.Fset.Position(fn.End()).Line
+	return assertions, end - start + 1
+}
+
+func newExampleTestSize(load layoutLoader) *analysis.Analyzer {
+	return &analysis.Analyzer{
+		Name: "testsize",
+		Doc:  "caps assertions and body lines per test by tier (layout testGuards): split the test or record an exemption",
+		Run: runner(func(pass *analysis.Pass) error {
+			ceilings, err := ceilingsFromLayout(load)
+			if err != nil {
+				return err
+			}
+			for _, file := range pass.Files {
+				tier := tierOf(file)
+				if tier == "e2e" || tier == "parity" {
+					continue
+				}
+				maxAssertions, maxLines := ceilings.unitAssertions, ceilings.unitLines
+				if tier == "db" {
+					maxAssertions, maxLines = ceilings.dbAssertions, ceilings.dbLines
+				}
+				for _, decl := range file.Decls {
+					fn, ok := decl.(*ast.FuncDecl)
+					if !ok || fn.Body == nil || !strings.HasPrefix(fn.Name.Name, "Test") {
+						continue
+					}
+					assertions, lines := countTestBody(pass, fn)
+					if assertions > maxAssertions {
+						pass.Reportf(fn.Pos(), "testsize: test %s has %d assertions (ceiling %d for the %s tier): split the test into focused cases or record an exemption", fn.Name.Name, assertions, maxAssertions, tier)
+					}
+					if lines > maxLines {
+						pass.Reportf(fn.Pos(), "testsize: test %s spans %d lines (ceiling %d for the %s tier): split setup into builders or the test into focused cases", fn.Name.Name, lines, maxLines, tier)
+					}
+				}
+			}
+			return nil
+		}),
+	}
+}

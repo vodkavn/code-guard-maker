@@ -1,0 +1,102 @@
+// Surface: shared
+// Test-cost audit (PROFILE.md section 11): rung-2 script over test files.
+// Detects, per test file:
+// - test-cost/unnecessary-dom-environment: the file declares a DOM test
+//   environment (docblock pragma or a dom filename suffix from guard-data
+//   `testCost.domSuffixes`) but never touches a DOM API. Loading jsdom per
+//   file is the tax being removed; move the file to the node environment.
+// - test-cost/isolation-required: a shared-environment DOM file mutates
+//   shared worker state through fake timers; such files must use the
+//   isolated suffix from guard-data `testCost.isolatedSuffix`.
+// - test-cost/tautological-expect: expect(x).toBe(x) and literal self-equality.
+// - test-cost/wait-for-timeout: Playwright waitForTimeout sleeps.
+// Heuristic limits (PROFILE.md section 14): DOM use hidden inside the unit
+// under test does not appear in the test file, so files whose subject renders
+// indirectly belong in guard-data `testCost.domAllowlist` globs.
+// Finding format: path:line: rule: what is wrong: what to do. Exit 1 on any finding.
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const DATA_PATH = "scripts/guard-data.json";
+if (!existsSync(DATA_PATH)) {
+  console.error(`check-test-cost: guard data not found: ${DATA_PATH} (fail closed)`);
+  process.exit(2);
+}
+const data = JSON.parse(readFileSync(DATA_PATH, "utf8"));
+const cfg = data.testCost ?? {};
+const roots = cfg.roots ?? data.srcRoots ?? [];
+const testFilePattern = new RegExp(cfg.testFilePattern ?? "\\.(test|spec)\\.");
+const domSuffixes = cfg.domSuffixes ?? [];
+const isolatedSuffix = cfg.isolatedSuffix ?? "";
+const domAllowlist = cfg.domAllowlist ?? [];
+const excludeGlobs = data.consistency?.excludeGlobs ?? [];
+
+const DOM_TOKEN =
+  /\b(document|window|navigator|HTMLElement|HTML[A-Z]\w*|SVGElement|Element|Node|localStorage|sessionStorage|matchMedia|getComputedStyle|querySelector|querySelectorAll|createElement|DOMParser|CustomEvent|KeyboardEvent|MouseEvent|PointerEvent|ResizeObserver|IntersectionObserver|requestAnimationFrame|MutationObserver)\b|@testing-library|\brender\(|\bscreen\.|fireEvent|userEvent|\bmount\(|canvas/i;
+const DOM_ENV_PRAGMA = /@(vitest|jest)-environment\s+(jsdom|happy-dom)/;
+const FAKE_TIMER = /(useFakeTimers|setSystemTime|mock\.timers|fakeTimers)/;
+const TAUTOLOGY_LITERAL =
+  /expect\(\s*(true|false|\d+|"(?:[^"\\]*)"|'(?:[^'\\]*)')\s*\)\s*\.\s*(toBe|toEqual|toStrictEqual)\(\s*\1\s*\)/;
+const TAUTOLOGY_IDENT =
+  /expect\(\s*([A-Za-z_$][\w$]*)\s*\)\s*\.\s*(toBe|toEqual|toStrictEqual)\(\s*\1\s*\)/;
+
+function isExcluded(rel) {
+  return excludeGlobs.some((glob) => rel.includes(glob.replaceAll("**", "")));
+}
+
+function* walk(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git") continue;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) yield* walk(full);
+    else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name) && testFilePattern.test(entry.name)) yield full;
+  }
+}
+
+const findings = [];
+for (const root of roots) {
+  if (!existsSync(root)) continue;
+  for (const full of walk(root)) {
+    const rel = relative(".", full).split("\\").join("/");
+    if (isExcluded(rel)) continue;
+    const text = readFileSync(full, "utf8");
+    const lines = text.split("\n");
+    const declaresDom =
+      DOM_ENV_PRAGMA.test(text) || domSuffixes.some((suffix) => suffix && rel.includes(suffix));
+    const allowlisted = domAllowlist.some((glob) => glob && rel.includes(glob.replaceAll("**", "")));
+    const isIsolated = isolatedSuffix && rel.includes(isolatedSuffix);
+
+    if (declaresDom && !allowlisted && !isIsolated && !DOM_TOKEN.test(text)) {
+      findings.push(
+        `${rel}:1: test-cost/unnecessary-dom-environment: declares a DOM test environment but never touches a DOM API: run this file in the node environment (rename to the node suffix or drop the environment pragma)`,
+      );
+    }
+    if (declaresDom && !isIsolated) {
+      const timerLine = lines.findIndex((line) => FAKE_TIMER.test(line));
+      if (timerLine >= 0) {
+        findings.push(
+          `${rel}:${timerLine + 1}: test-cost/isolation-required: fake timers mutate shared worker state: rename to the isolated suffix (${isolatedSuffix || "isolated"}) so the file runs in its own environment`,
+        );
+      }
+    }
+    lines.forEach((line, index) => {
+      if (TAUTOLOGY_LITERAL.test(line) || TAUTOLOGY_IDENT.test(line)) {
+        findings.push(
+          `${rel}:${index + 1}: test-cost/tautological-expect: assertion compares a value with itself: assert on the computed outcome instead`,
+        );
+      }
+      if (/\.waitForTimeout\(/.test(line)) {
+        findings.push(
+          `${rel}:${index + 1}: test-cost/wait-for-timeout: fixed sleep in a test: poll the expected condition (expect.poll or an auto-retrying assertion) instead`,
+        );
+      }
+    });
+  }
+}
+
+for (const finding of findings) console.log(finding);
+if (findings.length > 0) {
+  console.error(`check-test-cost: ${findings.length} finding(s)`);
+  process.exit(1);
+}
+console.log("check-test-cost: ok");

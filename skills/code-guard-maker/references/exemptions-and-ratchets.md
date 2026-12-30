@@ -4,7 +4,9 @@
 
 Generated code carries no inline suppression comment.
 Template configs disable suppression-comment directives where the toolchain supports the switch.
-A suppression comment in target code fails the fast gate by a dedicated rule or config ban.
+A suppression comment in target code fails the fast gate by a dedicated rule or config ban. The ban covers every directive dialect the profile's tools honour (linter disable comments, type-checker ignores, security-scanner inline skips such as `# nosec`).
+
+Scanner-side allowlists are registry entries, not config conveniences: a secret-scanning allowlist path, a SAST plugin-family skip, or a spelling-dictionary addition requires a matching registry entry with reason, owner, and expiry, recorded together in the inventory. An allowlist entry with no registry entry is a stale-class defect of the registry itself.
 
 ## Exemption registry
 

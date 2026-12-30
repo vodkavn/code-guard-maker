@@ -1,0 +1,83 @@
+// Whole-repo gate (rung 2): query-in-loop audit (PROFILE.md section 7).
+// A repository/query call — a method whose name is listed in layout
+// `performance.queryCallNames` — inside a for/range loop body is the N+1
+// shape: one statement per row instead of one batched read for the
+// collection. Calls hidden inside helper functions are invisible to this
+// gate (PROFILE.md section 14); the scaling statement-count tests in
+// section 11 are the compensating layer for hot paths.
+// Copy to tools/repogate/queryloop.go beside main.go and walk.go, strip .tmpl.
+package main
+
+import (
+	"go/ast"
+	"strings"
+)
+
+func queryLoopGate(w *walker) []finding {
+	names := make(map[string]bool, len(w.layout.Performance.QueryCallNames))
+	for _, name := range w.layout.Performance.QueryCallNames {
+		names[name] = true
+	}
+	if len(names) == 0 {
+		return []finding{{
+			file:    "tools/layout.json",
+			line:    1,
+			gate:    "queryloop",
+			message: "performance.queryCallNames is empty: list the repository/query method names to audit, or record the gate as not applicable in the inventory",
+		}}
+	}
+	var found []finding
+	for _, f := range w.files {
+		if strings.HasSuffix(f.path, "_test.go") {
+			continue
+		}
+		for _, decl := range f.file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			found = append(found, queryCallsInLoops(w, f, fn.Body, names)...)
+		}
+	}
+	return found
+}
+
+type queryLoopVisitor struct {
+	w     *walker
+	f     parsedFile
+	names map[string]bool
+	found []finding
+	stack []bool
+}
+
+func (v *queryLoopVisitor) Visit(n ast.Node) ast.Visitor {
+	if n == nil {
+		v.stack = v.stack[:len(v.stack)-1]
+		return nil
+	}
+	inLoop := len(v.stack) > 0 && v.stack[len(v.stack)-1]
+	if call, ok := n.(*ast.CallExpr); ok && inLoop {
+		if sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr); ok && v.names[sel.Sel.Name] {
+			v.found = append(v.found, finding{
+				file:    v.f.path,
+				line:    v.w.lineOf(v.f.file, call.Pos()),
+				gate:    "queryloop",
+				message: "data-access call " + sel.Sel.Name + " inside a loop (N+1 shape): batch the read for the whole collection (one statement with ANY/join, or a staging copy), or record an exemption naming the bound",
+			})
+		}
+	}
+	// A closure defined inside a loop may run per row; the stack carries the
+	// surrounding loop context into it rather than resetting scope.
+	switch n.(type) {
+	case *ast.ForStmt, *ast.RangeStmt:
+		inLoop = true
+	}
+	v.stack = append(v.stack, inLoop)
+	return v
+}
+
+func queryCallsInLoops(w *walker, f parsedFile, body *ast.BlockStmt, names map[string]bool) []finding {
+	v := &queryLoopVisitor{w: w, f: f, names: names}
+	ast.Walk(v, body)
+	return v.found
+}

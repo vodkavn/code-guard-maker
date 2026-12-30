@@ -22,21 +22,26 @@ Replace `<Language>` with the language name. Keep every heading in order.
 
 *State default off. List every enabled rule with reason and settings.*
 *Reference threshold data-file keys. Carry no threshold number in prose.*
+*State the rung 2.5 declarative pattern-rule mechanism (ast-grep class) and its capability boundary, plus rule classes left off with reason (noisy linters, mutation/deep-SAST opt-ins).*
 
 ## 5. Custom rule mechanism
 
 *Name the extension point and the single registration file.*
 *State authoring requirements: fix hint mandatory, test beside rule, rule id naming.*
+*State the rung 2.5 boundary: which shapes route to declarative pattern rules instead of the custom host.*
 
 ## 6. Import/module boundaries
 
 *Name layers, allowed import direction, and the single-source data file.*
 *Name the enforcement mechanism and violation message format.*
+*Name the resolved-graph mechanism (alias/re-export/cycle resolution, command, check-full placement) or the recorded reason there is none. One such tool per target.*
 
 ## 7. Whole-repo mechanisms
 
 *Name structure audit, naming vocabulary check, generated-drift gate, dead-code gate, duplication gate.*
 *Give one command and one data-file threshold key per mechanism.*
+*Name secret scanning: scanner, staged command, committed-tree command, config template, allowlist-to-registry binding.*
+*Name every flag-gated optional stage: data-file flag key, command slot, SKIP line when disabled. State explicitly when there are none.*
 
 ## 8. Size/coverage ratchets
 
@@ -46,12 +51,14 @@ Replace `<Language>` with the language name. Keep every heading in order.
 ## 9. Exemptions
 
 *Name registry path and entry fields: rule, path, reason, owner, expiry.*
-*State the suppression-comment ban, list-exemptions command, and stale entry failure behaviour.*
+*State the suppression-comment ban (every directive dialect the tools honour), list-exemptions command, and stale entry failure behaviour.*
+*State the scanner-allowlist binding: scanner-side allowlist/skip/dictionary entries require matching registry entries.*
 
 ## 10. Enforcement wiring
 
 *Name `lint-edited-file`, `check-fast`, and `check-full` entrypoints with scope and exit codes.*
 *Name git hooks, agent post-edit hook stdin JSON shape with exit 2 and output cap, and CI behaviour.*
+*Name the hook runner choice (entrypoints never change), the GitHub workflow-guard job with full-SHA action pins when GitHub is selected, and any PR-annotation presentation layer as non-verdict.*
 
 ## 11. Self-tests of guards
 
@@ -62,6 +69,7 @@ Replace `<Language>` with the language name. Keep every heading in order.
 
 *Give the seed table: seed file, expected rule, command, expected exit or finding signature.*
 *Add clean-tree pass step, false-positive probe list, and seed removal step.*
+*Secret-scanning seed is target-planted in the temp copy only; no credential-shaped fixture ships.*
 
 ## 13. Domain slots
 

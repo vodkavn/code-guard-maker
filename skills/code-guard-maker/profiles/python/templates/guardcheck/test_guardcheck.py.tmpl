@@ -8,17 +8,23 @@ try:
     from .rules import (
         no_float_for_money,
         no_print_in_service,
+        no_query_in_loop,
         no_secret_equality,
         no_suppression_comment,
         no_swallowed_except,
+        test_no_assertion,
+        test_tautology,
     )
 except ImportError:  # direct script execution inside the package directory
     from rules import (
         no_float_for_money,
         no_print_in_service,
+        no_query_in_loop,
         no_secret_equality,
         no_suppression_comment,
         no_swallowed_except,
+        test_no_assertion,
+        test_tautology,
     )
 
 DATA = {
@@ -26,6 +32,8 @@ DATA = {
     "secret_name_pattern": r"(?i)(signature|secret|token|hmac|otp|csrf)",
     "suppression_allowed_paths": [],
     "money_module_globs": ["SLOT_MONEY_MODULE_GLOB"],
+    "assert_call_prefixes": ["assert", "expect", "raises"],
+    "query_call_names": ["query", "execute"],
 }
 
 
@@ -85,6 +93,51 @@ class FloatForMoneyTest(unittest.TestCase):
     def test_float_elsewhere_passes(self):
         findings = run_finder(no_float_for_money, "x = float(total)\n", "SLOT_OTHER_PATH")
         self.assertEqual(findings, [])
+
+
+class TestNoAssertionTest(unittest.TestCase):
+    def test_test_without_assertion_fails(self):
+        findings = run_finder(test_no_assertion, "def test_load():\n    load()\n")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].rule, "guard/test-no-assertion")
+
+    def test_test_with_assertion_passes(self):
+        findings = run_finder(test_no_assertion, "def test_load():\n    assert load() == 1\n")
+        self.assertEqual(findings, [])
+
+    def test_test_with_helper_assertion_passes(self):
+        source = "def test_load():\n    self.assertEqual(load(), 1)\n"
+        self.assertEqual(run_finder(test_no_assertion, source), [])
+
+
+class TestTautologyTest(unittest.TestCase):
+    def test_assert_true_fails(self):
+        findings = run_finder(test_tautology, "def test_x():\n    assert True\n")
+        self.assertEqual(len(findings), 1)
+
+    def test_self_compare_fails(self):
+        findings = run_finder(test_tautology, "def test_x():\n    assert value == value\n")
+        self.assertEqual(len(findings), 1)
+
+    def test_real_compare_passes(self):
+        findings = run_finder(test_tautology, "def test_x():\n    assert value == expected\n")
+        self.assertEqual(findings, [])
+
+
+class QueryInLoopTest(unittest.TestCase):
+    def test_query_in_loop_fails(self):
+        source = "for item in items:\n    session.query(item.id)\n"
+        findings = run_finder(no_query_in_loop, source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].rule, "guard/no-query-in-loop")
+
+    def test_query_outside_loop_passes(self):
+        findings = run_finder(no_query_in_loop, "session.query(item.id)\n")
+        self.assertEqual(findings, [])
+
+    def test_loop_without_query_passes(self):
+        source = "for item in items:\n    print(item)\n"
+        self.assertEqual(run_finder(no_query_in_loop, source), [])
 
 
 if __name__ == "__main__":

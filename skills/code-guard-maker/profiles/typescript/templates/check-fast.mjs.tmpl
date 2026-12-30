@@ -1,7 +1,7 @@
 // Surface: shared
 // Fast gate = commit path. Stages here are staged-scope only by default:
 // lint-metrics --staged plus lint-staged (format/lint/typecheck on staged
-// files). Whole-repo stages (consistency, structure, residue, advisories,
+// files) plus the gitleaks staged secret scan. Whole-repo stages (consistency, structure, residue, advisories,
 // coverage) live in check-full (push path) unless a target measures a stage
 // cheap enough for the commit budget and records it (PROFILE.md section 10).
 // Each stage prints its duration and budget verdict; a stage over its budget
@@ -23,6 +23,7 @@ function loadBudgets() {
 const STAGES = [
   { name: "lint-metrics-staged", surface: "shared", scope: "staged-files", command: "node", args: ["scripts/size/lint-metrics.mjs", "--staged"] },
   { name: "lint-staged", surface: "shared", scope: "staged-files", command: "pnpm", args: ["exec", "lint-staged"] },
+  { name: "secrets-staged", surface: "shared", scope: "staged-files", command: "gitleaks", args: ["protect", "--staged", "--redact"] },
 ];
 
 let budgets;

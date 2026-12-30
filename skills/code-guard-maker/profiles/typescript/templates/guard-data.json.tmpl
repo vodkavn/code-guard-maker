@@ -136,5 +136,26 @@
   },
   "guardTests": { "glob": "SLOT_GUARD_TEST_GLOB" },
   "contractTests": { "inventory": "SLOT_ROUTE_INVENTORY", "listerModule": "SLOT_LISTER_MODULE" },
+  "secrets": { "config": ".gitleaks.toml", "allowlistPaths": ["SLOT_GITLEAKS_ALLOWLIST_PATH"] },
+  "publishing": { "enabled": "SLOT_PUBLISHING_ENABLED", "command": "SLOT_PUBLISHING_COMMAND" },
+  "monorepo": { "enabled": "SLOT_MONOREPO_ENABLED", "tool": "SLOT_MONOREPO_TOOL", "command": "SLOT_MONOREPO_COMMAND" },
+  "typeCoverage": { "enabled": "SLOT_TYPE_COVERAGE_ENABLED", "command": "SLOT_TYPE_COVERAGE_COMMAND", "atLeast": "SLOT_TYPE_COVERAGE_AT_LEAST" },
+  "docsLint": { "enabled": "SLOT_DOCS_LINT_ENABLED", "command": "SLOT_DOCS_LINT_COMMAND" },
+  "commitConvention": "SLOT_COMMIT_CONVENTION",
+  "testCost": {
+    "roots": ["SLOT_TEST_ROOT"],
+    "testFilePattern": "SLOT_TEST_FILE_PATTERN",
+    "domSuffixes": ["SLOT_DOM_SUFFIX"],
+    "isolatedSuffix": "SLOT_ISOLATED_SUFFIX",
+    "domAllowlist": ["SLOT_DOM_ALLOWLIST_GLOB"]
+  },
+  "performance": {
+    "roots": ["SLOT_SRC_ROOT"],
+    "queryCallNames": ["SLOT_QUERY_CALL_NAME"],
+    "queryBudgets": [
+      { "id": "SLOT_QUERY_BUDGET_ID", "route": "SLOT_QUERY_BUDGET_ROUTE", "maxStatements": "SLOT_QUERY_BUDGET_MAX" }
+    ]
+  },
+  "bundle": { "enabled": "SLOT_BUNDLE_ENABLED", "command": "SLOT_BUNDLE_COMMAND" },
   "srcRoots": ["SLOT_SRC_ROOT"]
 }

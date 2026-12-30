@@ -13,7 +13,7 @@ COVER_FLOORS := tools/coverage-floors.json
 LINT_TAGS := SLOT_BUILD_TAG
 FUNCTIONS := SLOT_FUNCTION_NAME
 
-.PHONY: fmt fmt-check lint lint-erp lint-functions lint-repo gen-drift vuln deadcode test test-scripts cover-floors cover-update plant check-test check-fast check-full list-exemptions lint-edited-file
+.PHONY: fmt fmt-check lint lint-erp lint-functions lint-repo gen-drift vuln deadcode test test-scripts cover-floors cover-update plant check-test check-fast check-full list-exemptions lint-edited-file secrets secrets-fast modernize arch
 
 fmt:
 	$(GOLANGCI) fmt
@@ -64,6 +64,22 @@ vuln:
 deadcode:
 	@dead="$$(GOGC=200 $(DEADCODE) -test -tags $(LINT_TAGS) ./...)"; test -z "$$dead" || { echo "$$dead"; echo "deadcode: nothing reaches these functions, the tests included: delete each one, or add its caller in the same change"; exit 1; }
 
+# Hook class: push-full
+secrets:
+	gitleaks detect --redact --source .
+
+# Hook class: commit-staged
+secrets-fast:
+	gitleaks protect --staged --redact
+
+# Hook class: manual (preview only; apply analyzer-by-analyzer per PROFILE section 2)
+modernize:
+	$(GO) fix -diff ./...
+
+# Hook class: manual (only when the layout archLint slot is enabled, PROFILE section 6)
+arch:
+	go-arch-lint check
+
 # Hook class: push-full (compiles tests)
 test:
 	@mkdir -p build
@@ -108,12 +124,12 @@ lint-edited-file:
 check-fast:
 	@status=0; \
 	$(MAKE) --no-print-directory gen-drift-fast || status=1; \
-	$(MAKE) --no-print-directory -k fmt-check lint-repo floor-entries || status=1; \
+	$(MAKE) --no-print-directory -k fmt-check lint-repo floor-entries secrets-fast || status=1; \
 	exit $$status
 
 # Hook class: push-full (push path: every stage whole-repo)
 check-full:
 	@status=0; \
 	$(MAKE) --no-print-directory gen-drift || status=1; \
-	$(MAKE) --no-print-directory -k check-test deadcode lint lint-erp vuln fmt-check lint-functions lint-repo test-scripts || status=1; \
+	$(MAKE) --no-print-directory -k check-test deadcode lint lint-erp vuln secrets fmt-check lint-functions lint-repo test-scripts || status=1; \
 	exit $$status

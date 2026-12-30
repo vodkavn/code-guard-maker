@@ -9,8 +9,16 @@
     "regenerateCommand": "SLOT_GENERATE_COMMAND"
   },
   "duplication": {
+    "tool": "SLOT_DUP_TOOL",
     "minTokens": "SLOT_DUP_MIN_TOKENS",
     "maxClones": "SLOT_DUP_MAX_CLONES"
+  },
+  "assert_call_prefixes": ["SLOT_ASSERT_CALL_PREFIX"],
+  "query_call_names": ["SLOT_QUERY_CALL_NAME"],
+  "performance": {
+    "queryBudgets": [
+      { "id": "SLOT_QUERY_BUDGET_ID", "maxStatements": "SLOT_QUERY_BUDGET_MAX" }
+    ]
   },
   "hooks": {
     "maxOutputLines": "SLOT_MAX_OUTPUT_LINES"

@@ -32,6 +32,9 @@ type repoLayout struct {
 		ReservedWords []string `json:"reservedWords"`
 		GlossaryWords []string `json:"glossaryWords"`
 	} `json:"schemaNaming"`
+	Performance struct {
+		QueryCallNames []string `json:"queryCallNames"`
+	} `json:"performance"`
 	LintExemptions struct {
 		Entries []struct {
 			Rule   string `json:"rule"`
@@ -55,6 +58,7 @@ type walker struct {
 	root   string
 	layout *repoLayout
 	files  []parsedFile
+	fset   *token.FileSet
 }
 
 type gateFunc func(w *walker) []finding
@@ -99,6 +103,7 @@ func newWalker(root string) (*walker, error) {
 
 func (w *walker) walk() error {
 	fset := token.NewFileSet()
+	w.fset = fset
 	return filepath.WalkDir(w.root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err

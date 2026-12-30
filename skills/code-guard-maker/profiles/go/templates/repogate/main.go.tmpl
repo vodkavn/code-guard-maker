@@ -28,7 +28,7 @@ func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()
 	if flag.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: repogate [-root dir] names|SLOT_GATE_NAME|all|list-exemptions")
+		fmt.Fprintln(os.Stderr, "usage: repogate [-root dir] names|queryloop|SLOT_GATE_NAME|all|list-exemptions")
 		os.Exit(2)
 	}
 	w, err := newWalker(*root)
@@ -38,6 +38,7 @@ func main() {
 	}
 	gates := map[string]gateFunc{
 		"names":          namesGate,
+		"queryloop":      queryLoopGate,
 		"SLOT_GATE_NAME": SLOT_GATE_FUNC,
 	}
 	name := flag.Arg(0)

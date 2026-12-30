@@ -44,7 +44,12 @@ The target project owner supplies each value. The maker copies no value from an 
 
 - CI provider: GitHub, GitLab, another provider, or none. Default: none.
 - Agent harness: OpenCode, Claude Code, Codex, Antigravity, or a combination. Discovery paths per harness live in `harness-compatibility.md`.
-- Git hook manager: native hooks directory or a hook tool.
+- Git hook manager: native hooks directory or a hook tool. When the framework form is chosen for a new project, `prek` is the recommended runner (same config shape as pre-commit; entrypoints unchanged). Record the runner in the plan.
+- Docs surface: does the target carry documentation trees worth a docs-lint stage (typos/markdownlint class)? Recorded as a data-file flag, never a profile-wide mandate.
+- Publishing and monorepo flags (TypeScript targets): does the target publish packages (publint/arethetypeswrong stage) or span multiple packages with version-consistency needs (sherif/syncpack stage)? Recorded as data-file flags.
+- Commit convention: Conventional Commits or free-form? A conventional choice installs the optional commit-msg lint hook; release automation stays with the owner.
+- Test runner and environment routing: runner per target (Vitest/Jest/node:test, pytest, `go test` tiers), where DOM environments are declared (per-file pragma vs filename-suffix projects), and which tiers exist. The default environment is node; DOM is opt-in per file/project.
+- Hot data paths: which routes/services are query-sensitive enough to carry statement budgets and scaling query-count tests, and which data-access call names the query-in-loop audit should list.
 - Branch protection owner: person or team receiving full-gate failures.
 
 ### Starting point
@@ -64,14 +69,14 @@ Generate in this order. Each step writes files into the target project.
 5. Write forbidden-pattern entries in config.
 6. Write the single-source data file: layers, import rules, size thresholds, coverage floors, baselines, exemption registry path.
 7. Write custom rules. Each rule ships with a fix hint and a test beside the rule.
-8. Write whole-repo mechanisms: structure audit, naming check, generated-drift gate, dead-code gate, duplication gate.
+8. Write whole-repo mechanisms: structure audit, naming check, generated-drift gate, dead-code gate, duplication gate, secret scanning (staged plus committed-tree stages), and any flag-gated optional stages the discover answers selected.
 9. Write size, complexity, and coverage ratchets. Baselines shrink only.
-10. Write test-quality guards.
+10. Write test-quality guards: test-smell rules for the chosen runner (assertion-less, duplicate/focused titles, tautologies, fixed sleeps), test-size ceilings by tier, the DOM-environment necessity/isolation audit where a DOM environment exists, and scaling statement-count tests with budgets for the hot paths recorded at discover.
 11. Write the exemption registry and the list-exemptions command.
 12. Write entrypoints: `lint-edited-file`, `check-fast`, `check-full`.
-13. Write git hooks: pre-commit calls `check-fast`, pre-push calls `check-full`.
+13. Write git hooks through the recorded runner: pre-commit calls `check-fast`, pre-push calls `check-full`. The runner choice (native, framework/`prek`, lefthook, husky+lint-staged) changes only how hooks invoke the entrypoints.
 14. Write the agent post-edit hook: reads stdin JSON, runs `lint-edited-file` on the edited file, exits 2 on findings, caps output lines.
-15. Write CI config when the owner selects a provider. CI calls `check-full`. No provider writes no CI file.
+15. Write CI config when the owner selects a provider. CI calls `check-full`. No provider writes no CI file. When the provider is GitHub, the workflow also carries a workflow-guard job (actionlint + zizmor) over `.github/workflows`, every action reference pinned by full commit SHA, plus the Dependabot `github-actions` cooldown configuration that keeps pins current.
 16. Write the rule inventory doc: one row per rule, columns per the profile contract section 15.
 17. Write seeds and false-positive probes per the profile contract section 12.
 
@@ -133,7 +138,8 @@ The target project receives:
 - Entrypoints: `lint-edited-file`, `check-fast`, `check-full`.
 - Git hooks: pre-commit, pre-push.
 - Agent post-edit hook wiring for the selected harness.
-- CI config calling `check-full`, when a provider is selected.
+- CI config calling `check-full`, when a provider is selected, plus the workflow-guard job and SHA-pinned actions when the provider is GitHub.
+- Secret scanning config (staged and committed-tree stages wired into the entrypoints).
 - Exemption registry with list and stale checks.
 - Rule inventory doc: rule, enforced-by, entrypoint, status label.
 - Seed fixtures and probe fixtures, excluded from application lint scope by path.

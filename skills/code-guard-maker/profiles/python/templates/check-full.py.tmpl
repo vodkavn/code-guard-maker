@@ -9,6 +9,8 @@ import sys
 SRC_ROOT = "SLOT_SRC_ROOT"
 BOUNDARIES_PATH = "SLOT_BOUNDARIES_PATH"
 REQUIREMENTS_FILE = "SLOT_REQUIREMENTS_FILE"
+DUP_TOOL = "SLOT_DUP_TOOL"
+TEST_ROOT = "SLOT_TEST_ROOT"
 
 
 def run_stage(name, args):
@@ -32,10 +34,22 @@ def main():
         ("boundaries", [sys.executable, "-m", "importlinter.cli", "lint-imports"]),
         ("custom", [sys.executable, "-m", "guardcheck.main", "--data", BOUNDARIES_PATH, SRC_ROOT]),
         ("dead-code", [sys.executable, "-m", "vulture", SRC_ROOT]),
+        ("sast", [sys.executable, "-m", "bandit", "-r", SRC_ROOT]),
+        ("secrets", ["gitleaks", "detect", "--redact", "--source", "."]),
         ("advisories", [sys.executable, "-m", "pip_audit", "--strict", "-r", REQUIREMENTS_FILE]),
+        ("tests", [sys.executable, "-m", "pytest", "-q"]),
         ("guard-tests", [sys.executable, "scripts/guardcheck/test_guardcheck.py"]),
         ("coverage", [sys.executable, "-m", "coverage", "report"]),
     ]
+    if DUP_TOOL == "jscpd":
+        stages.append(("duplication", ["jscpd", SRC_ROOT, TEST_ROOT, "--config", ".jscpd.json"]))
+    elif DUP_TOOL == "pylint":
+        stages.append(("duplication", [sys.executable, "-m", "pylint", "--disable=all", "--enable=duplicate-code", SRC_ROOT, TEST_ROOT]))
+    elif DUP_TOOL == "script":
+        stages.append(("duplication", [sys.executable, "scripts/check-duplication.py"]))
+    else:
+        print(f"check-full: duplication: FAILED (unknown duplication tool: {DUP_TOOL})", file=sys.stderr)
+        return 1
     ok = True
     for name, args in stages:
         ok = run_stage(name, args) and ok

@@ -65,7 +65,8 @@ Required content:
 - Default-off statement: stock rules ship disabled.
 - Enable list: one row per enabled rule with reason.
 - Settings per rule: thresholds reference the single-source data file by key.
-- Rule classes left off with reason.
+- Rung 2.5 statement: the declarative pattern-rule mechanism (ast-grep class) the profile offers between scripts and custom rules, and the capability boundary (no types, scope, cross-file definitions, or control flow) that keeps rules needing those at rung 3.
+- Rule classes left off with reason, including noisy linters verified as not-default and heavyweight machinery (mutation testing, deep SAST) held as opt-in slots.
 
 Evidence: enable list checked against the template config. Every enabled rule appears in the config.
 
@@ -83,6 +84,7 @@ Required content:
 - Registration point: the single file listing every custom rule.
 - Rule authoring requirements: fix hint mandatory, test beside rule, rule id naming.
 - Output contract: rule id, file, line, message, fix hint.
+- Rung 2.5 boundary: which shapes the profile routes to declarative pattern rules instead, recorded per rule in the three-line justification.
 
 Evidence: one worked rule with test file path. Registration file path.
 
@@ -99,6 +101,7 @@ Required content:
 - Layer model: layer names and allowed import direction.
 - Data home: the single-source data file holding layer and import rules.
 - Enforcement mechanism: stock import plugin, config pattern list, or custom rule.
+- Resolved-graph mechanism: the whole-tree tool that resolves aliases, re-exports, and cycles (command, config source in the data file, `check-full` placement), or the recorded reason the profile has none. One resolved-graph tool per target.
 - Violation message format.
 
 Evidence: data file path, enforcement file path, one allowed and one forbidden import pair.
@@ -118,6 +121,9 @@ Required content:
 - Generated-drift gate: regeneration to a temp tree and diff command.
 - Dead-code gate: tool, scope, command.
 - Duplication gate: tool, threshold key in the data file, command.
+- Secret scanning: scanner tool, staged command (`check-fast` scope), committed-tree command (`check-full` scope), config template path, allowlist binding to section 9.
+- Flag-gated optional stages: each stage's data-file flag key, enabling command slot, and SKIP line text when disabled. A profile with no flag-gated stage states so explicitly.
+- Performance audit mechanisms: DOM-environment necessity and shared-worker isolation audit (command, data keys), query-in-loop pattern audit (call-name source, command), or the explicit statement that the profile has none. Each names its heuristic limit and its compensating runtime test shape.
 
 Evidence: one command per mechanism. Data file keys for every threshold.
 
@@ -149,7 +155,8 @@ Anti-patterns:
 Required content:
 
 - Registry file path and entry fields: rule, path, reason, owner, expiry.
-- Suppression-comment ban statement.
+- Suppression-comment ban statement, covering every directive dialect the profile's tools honour (including security-scanner inline directives such as `# nosec` where applicable).
+- Scanner allowlist binding: every scanner-side allowlist or skip entry (secret scanning, SAST skips, spelling dictionaries) requires a matching registry entry.
 - List-exemptions command.
 - Stale and expired entry failure behaviour.
 
@@ -170,7 +177,8 @@ Required content:
 - `check-full` entrypoint: scope, trigger, exit codes.
 - Git hooks: pre-commit calls `check-fast`, pre-push calls `check-full`.
 - Agent post-edit hook: stdin JSON shape, edited-file lint call, exit 2 on findings, output cap.
-- CI: provider question, default none, CI calls `check-full` with the same command.
+- Hook runner: recorded choice among native hooks, the pre-commit-compatible framework form (runner named; `prek` recommended for new projects), lefthook, or husky+lint-staged. The runner never changes entrypoint names or verdicts.
+- CI: provider question, default none, CI calls `check-full` with the same command. When GitHub is selected: workflow-guard job (actionlint + zizmor class) over `.github/workflows`, every action reference pinned by full commit SHA, Dependabot `github-actions` cooldown configuration. PR annotation (reviewdog class, `added` filter mode) is presentation only when adopted, recorded in the inventory.
 
 Evidence: entrypoint file paths, hook file paths, one sample stdin JSON record.
 
@@ -198,7 +206,9 @@ Required content:
 
 - Test location rule: test beside rule for custom rules.
 - Runner command for guard tests.
-- Covered mechanisms: custom rules, boundary checker, ratchet update refusal, registry stale check.
+- Covered mechanisms: custom rules, boundary checker, ratchet update refusal, registry stale check, scanner allowlist config, flag-gated stage skip/enable behaviour.
+- Test-script guards: the test-smell shapes enforced for the profile's runner(s) (assertion-less, duplicate/focused/disabled titles, tautological assertions, fixed sleeps), which stock plugin covers which shape, and the rung-2/rung-3 compensations for runners stock plugins cannot analyse.
+- Test-cost and query-performance shapes: environment-necessity/isolation audit behaviour and scaling statement-count test pattern, with their named partial limits.
 
 Evidence: test file paths per mechanism, runner command.
 
@@ -215,6 +225,7 @@ Required content:
 - Clean-tree pass step.
 - False-positive probe list: valid pattern, file, expected clean exit.
 - Seed removal step per seed.
+- Secret-scanning seed: target-planted dummy credential in the temp copy only. No credential-shaped fixture ships in the skill repo.
 
 Evidence: seed table rows match files in `seeds/`.
 
@@ -282,3 +293,4 @@ Anti-patterns:
 - Every custom rule in section 5 has a test in section 11 and a seed in section 12.
 - Every threshold in sections 4, 7, 8 names a data-file key.
 - Section 14 labels every partial enforcement.
+- Flag-gated stages print a SKIP line when disabled and fail with a named cause when enabled but unrunnable; no stage passes silently in either state.

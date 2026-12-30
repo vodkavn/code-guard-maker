@@ -39,6 +39,7 @@ Speed changes scope and cost. Speed never changes the rule set.
 CI calls the full entrypoint when the target project has CI.
 A missing CI provider means the pre-push full gate is the top gate.
 The skill asks the provider at discover time. Default value: none.
+The hook runner (native hooks, pre-commit-compatible config, lefthook, husky+lint-staged) is a discover choice that never changes entrypoint names or verdicts. When GitHub is selected, generated workflows carry a workflow-guard job and full-SHA action pins.
 
 ## Workflow
 
@@ -85,7 +86,7 @@ Stop and report. Do not generate around a halt.
 ## Hard gates on output
 
 - No silent skip. A missing tool, missing sibling repo, offline advisory source, or shallow clone produces a fail or an explicit blocked report. Never a pass.
-- No suppression comment in generated code. The exemption registry is the sole escape. See [references/exemptions-and-ratchets.md](references/exemptions-and-ratchets.md).
+- No suppression comment in generated code. The exemption registry is the sole escape, including for scanner-side allowlists (secret scanning, SAST skips, spelling dictionaries). See [references/exemptions-and-ratchets.md](references/exemptions-and-ratchets.md).
 - No claim of done without clean-tree pass and seed verification. Every seed records file, expected rule, command, and exit or finding signature.
 - No threshold value in prose. Every threshold lives in one single-source data file in the target project.
 - No domain value copied from an example project. Domain slots take values from the target project owner only. See [references/classification.md](references/classification.md).

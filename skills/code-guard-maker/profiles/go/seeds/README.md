@@ -15,8 +15,11 @@ Copy one seed at a time into the matching package class, run its command, record
 | `size.seed.go` | backend | `revive` `argument-limit` and `max-control-nesting` | Stock lint stage | Non-zero exit; findings name both revive rules with the configured limits |
 | `suppression.seed.go` | backend | `nodirective` analyzer; `nolintlint` as backstop | Analyzer stage, then stock lint stage | Analyzer report names the directive comment; stock run names `nolintlint` on the same line |
 | `test-quality.seed_test.go` | backend | `testbody` analyzer shape (test with no assertion) | Analyzer stage over the copied test package | Non-zero exit; report names the test-body rule and the test function |
+| `testsize.seed_test.go` | backend | `testsize` analyzer (assertions over the unit ceiling) | Analyzer stage over the copied test package with the template ceilings installed | Non-zero exit; report names `testsize`, the test function, its assertion count, and the ceiling |
+| `query-loop.seed.go` | backend | `queryloop` gate (PROFILE §7) | `repogate queryloop` with the seed copied into a normal package and `FindByID` listed in layout `performance.queryCallNames` | Exit 1; finding prints `queryloop` gate line on the in-loop `FindByID` call with the batching fix |
 | `schema-naming.seed.prisma` | backend | `names` gate schema-naming checks (map name + vocabulary) | `repogate names` with the seed copied to the layout `schemaNaming.schemaPath` location, its `zetaName` word absent from the vocabulary file | Exit 1; findings print `names` gate lines naming the wrong `@@map` value and unknown word `zeta` |
 | `contract-inventory.seed.json` | backend | Contract-test route inventory gate (PROFILE §11) | `go test` run of the copied contract test with this inventory merged in | Test failure; report names the declared route as not registered or missing its declared guards |
+| Target-planted dummy credential (PROFILE §12; no fixture ships) | backend | gitleaks secret scanning | `make secrets` on the temp copy with a dummy credential assignment planted | Non-zero exit; finding names the planted line redacted; temp copy reversed after the run |
 
 ## Probe table
 

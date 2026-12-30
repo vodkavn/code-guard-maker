@@ -21,6 +21,11 @@ function loadSurfaces() {
   return {
     backend: data.surfaces?.backend === true,
     frontend: data.surfaces?.frontend === true,
+    publishing: data.publishing?.enabled === true || data.publishing?.enabled === "true",
+    monorepo: data.monorepo?.enabled === true || data.monorepo?.enabled === "true",
+    typeCoverage: data.typeCoverage?.enabled === true || data.typeCoverage?.enabled === "true",
+    docsLint: data.docsLint?.enabled === true || data.docsLint?.enabled === "true",
+    bundle: data.bundle?.enabled === true || data.bundle?.enabled === "true",
     pushMs: Number.isFinite(push) ? push : Infinity,
     perStageMs: data.speedBudgets?.perStageMs ?? {},
   };
@@ -36,7 +41,11 @@ const STAGES = [
   { name: "lint", surface: "shared", run: () => runStage("pnpm", ["exec", "oxlint", ".", "--max-warnings=0"]) },
   { name: "lint-types", surface: "shared", run: () => runStage("pnpm", ["exec", "oxlint", "--type-aware", "--max-warnings=0", "-c", ".oxlintrc.types.json", "--disable-nested-config", ...SRC_ROOTS]) },
   { name: "lint-tests", surface: "shared", run: () => runStage("pnpm", ["exec", "oxlint", "-c", "scripts/test-quality/lint-tests-gate.oxlintrc.json", "--disable-nested-config", ...SRC_ROOTS]) },
+  { name: "secrets", surface: "shared", run: () => runStage("gitleaks", ["detect", "--redact", "--source", "."]) },
   { name: "consistency", surface: "shared", run: () => runStage("node", ["scripts/consistency/check-consistency.mjs", "--all"]) },
+  { name: "dependency-graph", surface: "shared", run: () => runStage("pnpm", ["exec", "depcruise", "--config", ".dependency-cruiser.cjs", ...SRC_ROOTS]) },
+  { name: "test-cost", surface: "shared", run: () => runStage("node", ["scripts/test-quality/check-test-cost.mjs"]) },
+  { name: "query-patterns", surface: "shared", run: () => runStage("node", ["scripts/performance/check-query-patterns.mjs"]) },
   { name: "backend-structure", surface: "backend", run: () => runStage("node", ["scripts/structure/check-backend-structure.mjs", "--strict"]) },
   { name: "frontend-structure", surface: "frontend", run: () => runStage("node", ["scripts/structure/check-frontend-structure.mjs", "--strict"]) },
   { name: "schema-naming", surface: "backend", run: () => runStage("node", ["scripts/structure/check-schema-naming.mjs"]) },
@@ -48,9 +57,15 @@ const STAGES = [
   { name: "coverage-floors", surface: "shared", run: () => runStage("node", ["scripts/test-quality/check-coverage-floors.mjs"]) },
   { name: "generated-drift", surface: "shared", run: () => runStage("SLOT_GENERATED_DRIFT_COMMAND", []) },
   { name: "schema-gate", surface: "backend", run: () => runStage("SLOT_SCHEMA_GATE_COMMAND", []) },
+  { name: "tests", surface: "shared", run: () => runStage("SLOT_TEST_COMMAND", []) },
   { name: "guard-tests", surface: "shared", run: () => runStage("node", ["--test", "SLOT_GUARD_TEST_GLOB"]) },
   { name: "contract-tests", surface: "backend", run: () => runStage("node", ["--test", "scripts/contract-tests/route-guard.test.mjs"]) },
   { name: "typecheck", surface: "shared", run: () => runStage("node", ["scripts/tools/typecheck.mjs", ...process.argv.slice(2)]) },
+  { name: "publishing", surface: "shared", flag: "publishing", run: () => runStage("SLOT_PUBLISHING_COMMAND", []) },
+  { name: "monorepo", surface: "shared", flag: "monorepo", run: () => runStage("SLOT_MONOREPO_COMMAND", []) },
+  { name: "type-coverage", surface: "shared", flag: "typeCoverage", run: () => runStage("SLOT_TYPE_COVERAGE_COMMAND", []) },
+  { name: "docs-lint", surface: "shared", flag: "docsLint", run: () => runStage("SLOT_DOCS_LINT_COMMAND", []) },
+  { name: "bundle", surface: "frontend", flag: "bundle", run: () => runStage("SLOT_BUNDLE_COMMAND", []) },
 ];
 
 let surfaces;
@@ -63,6 +78,10 @@ try {
 
 let totalMs = 0;
 for (const stage of STAGES) {
+  if (stage.flag && surfaces[stage.flag] !== true) {
+    console.log(`SKIP ${stage.name} (disabled in guard-data)`);
+    continue;
+  }
   if (stage.surface !== "shared" && surfaces[stage.surface] !== true) {
     console.log(`SKIP ${stage.name} (no ${stage.surface} surface)`);
     continue;

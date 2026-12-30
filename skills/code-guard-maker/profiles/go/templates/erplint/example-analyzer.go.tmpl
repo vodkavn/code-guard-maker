@@ -29,7 +29,7 @@ func newExampleSecretCompare(_ layoutLoader) *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: "SLOT_ANALYZER_NAME",
 		Doc:  "forbids equality comparison on secrets: use a constant-time compare on the byte values",
-		Run: func(pass *analysis.Pass) error {
+		Run: runner(func(pass *analysis.Pass) error {
 			for _, file := range pass.Files {
 				ast.Inspect(file, func(n ast.Node) bool {
 					expr, ok := n.(*ast.BinaryExpr)
@@ -45,7 +45,7 @@ func newExampleSecretCompare(_ layoutLoader) *analysis.Analyzer {
 				})
 			}
 			return nil
-		},
+		}),
 	}
 }
 

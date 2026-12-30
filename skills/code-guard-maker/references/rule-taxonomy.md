@@ -1,7 +1,7 @@
 # Rule Taxonomy
 
-Fourteen guard classes. Each class: purpose, mechanism options, enforcement point, one TypeScript instance path, one Go instance path.
-Instance paths name evidence examples in `product` and `product-backend`. Paths are witnesses, not values to copy.
+Seventeen guard classes. Each class: purpose, mechanism options, enforcement point, one TypeScript instance path, one Go instance path.
+Instance paths name evidence examples in `product` and `product-backend`. Paths are witnesses, not values to copy. Classes 15–17 (0.3.0 batch) cite profile template paths because no evidence repo carries those mechanisms yet.
 
 ## 1. Formatter gate
 
@@ -30,7 +30,7 @@ Instance paths name evidence examples in `product` and `product-backend`. Paths 
 ## 4. Custom AST rules with fix hint and test beside rule
 
 - Purpose: project-shape rules a stock linter cannot express.
-- Mechanism options: plugin host with a rule adapter and shared finder helpers; analyzer registration in one central file.
+- Mechanism options: plugin host with a rule adapter and shared finder helpers; analyzer registration in one central file. Rung 2.5 between scripts and custom rules: declarative pattern rules over the concrete syntax tree (ast-grep YAML with `sg test` fixtures), used only where no types, scope, cross-file definitions, or control flow are needed.
 - Enforced at: all three entrypoints through the stock linter or vet tool.
 - TS instance: `product/scripts/oxlint-plugin/` with one rule file and one test file per rule.
 - Go instance: `product-backend/tools/erplint/` analyzers registered centrally, run through `go vet -vettool`.
@@ -46,7 +46,7 @@ Instance paths name evidence examples in `product` and `product-backend`. Paths 
 ## 6. Import/module boundaries from single-source data
 
 - Purpose: layer direction and package reachability enforced from one data file.
-- Mechanism options: data file holding layers and allowed edges; checker script or custom rule reading the data file; whole-repo import graph audit.
+- Mechanism options: data file holding layers and allowed edges; checker script or custom rule reading the data file; whole-repo import graph audit; a resolved-graph tool (dependency-cruiser class) resolving aliases, re-exports, and cycles, configured from the same data file.
 - Enforced at: `check-fast` per changed package, `check-full` whole repo.
 - TS instance: `product/scripts/consistency/` whole-repo import graph checks.
 - Go instance: `product-backend/tools/layout.json` as the single source for layers, import rules, and exemptions.
@@ -70,7 +70,7 @@ Instance paths name evidence examples in `product` and `product-backend`. Paths 
 ## 9. Security advisories, lockfile based, no silent pass
 
 - Purpose: known-vulnerable dependencies fail a gate from lockfile data.
-- Mechanism options: advisory scanner over the lockfile; offline mirror option named in the profile.
+- Mechanism options: advisory scanner over the lockfile; offline mirror option named in the profile; a cross-language scanner (osv-scanner class) over every lockfile in a multi-language target, ratcheted through the exemptions registry so scanner noise stays auditable.
 - Enforced at: `check-full`. An unavailable advisory source fails or blocks. Never passes silently.
 - TS instance: `product/scripts/security/` advisory checks.
 - Go instance: `product-backend/tools/govulncheck.mod` pinned scanner module.
@@ -78,7 +78,7 @@ Instance paths name evidence examples in `product` and `product-backend`. Paths 
 ## 10. Test-quality guards
 
 - Purpose: tests carry size limits, tier markers, and coverage floors with expiring exceptions.
-- Mechanism options: test-body and test-size rules; coverage floor checker; expiring exception registry entries.
+- Mechanism options: test-body and test-size rules; assertion-less (expect-expect class), duplicate-title, focused-test, disabled-test-debt, and nesting rules; tautological-assertion and fixed-sleep patterns; coverage floor checker; expiring exception registry entries. Stock linter test plugins are blind to some runners (node:test, pytest assertion presence); profile §11 notes name the compensating rung-2/rung-3 shapes per runner.
 - Enforced at: `check-fast` for changed tests, `check-full` whole repo.
 - TS instance: `product/scripts/test-quality/` coverage floors with expiring exceptions.
 - Go instance: `product-backend/tools/` test guard analyzers and coverage floor checker.
@@ -94,7 +94,7 @@ Instance paths name evidence examples in `product` and `product-backend`. Paths 
 ## 12. Three-speed wiring
 
 - Purpose: feedback at edit time, commit time, and push or CI time, with one rule set.
-- Mechanism options: edited-file script with exit 2 and capped output; fast and full entrypoints; git hooks calling entrypoints; agent post-edit hook on stdin JSON.
+- Mechanism options: edited-file script with exit 2 and capped output; fast and full entrypoints; git hooks calling entrypoints; agent post-edit hook on stdin JSON. Hook runner (native hooks, pre-commit/prek framework form, lefthook, husky+lint-staged) is a recorded discover choice that never changes the entrypoints.
 - Enforced at: entrypoints themselves.
 - TS instance: `product` husky pre-commit chain and Claude PostToolUse edit-loop hook.
 - Go instance: `product-backend/scripts/lint-edited-file.sh`; `product-backend/.githooks/pre-commit` and `pre-push`.
@@ -114,3 +114,45 @@ Instance paths name evidence examples in `product` and `product-backend`. Paths 
 - Enforced at: `check-full` drift check when generated.
 - TS instance: `product/scripts/README.md` rule inventory with status columns.
 - Go instance: `product-backend/docs/lint-rule-matrix.md` with enforced, partial, and deferred status labels.
+
+## 15. Secret scanning
+
+- Purpose: credential-shaped content never reaches a commit or the committed tree.
+- Mechanism options: gitleaks-class scanner with default rulesets; staged scan at commit scope; committed-tree scan at full scope; allowlist paths bound to exemptions-registry entries (class 11); live-verification scanners (trufflehog class, AGPL) only as an opt-in deep CI scan with the licence named in the inventory.
+- Enforced at: `check-fast` (staged), `check-full` (committed tree).
+- TS instance: `skills/code-guard-maker/profiles/typescript/templates/.gitleaks.toml.tmpl` with the `secrets` stages in `templates/check-fast.mjs.tmpl` and `templates/check-full.mjs.tmpl`.
+- Go instance: `skills/code-guard-maker/profiles/go/templates/.gitleaks.toml.tmpl` with the `secrets-fast`/`secrets` Makefile targets.
+- Python instance: `skills/code-guard-maker/profiles/python/templates/.gitleaks.toml.tmpl` with the `secrets` stages in `templates/check-fast.py.tmpl` and `templates/check-full.py.tmpl`.
+
+## 16. Hook runner, CI presentation, and workflow guard
+
+- Purpose: findings reach authors where they work (hook, PR comment) without forking the verdict, and the CI configuration the guard system itself generates is guarded too.
+- Mechanism options: hook runner choice recorded at discover (native hooks; pre-commit-compatible config run by `prek` for new projects or `lefthook` when already present; husky+lint-staged in TypeScript-pure targets); reviewdog-class PR annotation in `added` filter mode as presentation only; actionlint plus zizmor-class workflow audit over `.github/workflows` when GitHub is selected; every generated action reference pinned by full commit SHA with a Dependabot `github-actions` cooldown configuration.
+- Enforced at: wiring layer (hooks, CI jobs); never a substitute for entrypoint verdicts.
+- TS instance: `skills/code-guard-maker/profiles/typescript/templates/ci/github-check.yml.tmpl` workflow-guard job.
+- Go instance: `skills/code-guard-maker/profiles/go/templates/ci/github-check.yml.tmpl` workflow-guard job.
+- Python instance: `skills/code-guard-maker/profiles/python/templates/ci/github-check.yml.tmpl` workflow-guard job.
+
+## 17. Docs-surface lint and flag-gated optional stages
+
+- Purpose: documentation trees and target-specific surfaces (publishing, monorepo consistency, type coverage) get gates only when the target actually has those surfaces, selected by data-file flags instead of profile-wide mandates.
+- Mechanism options: typos-class spelling and markdownlint-class checks over docs trees; publint plus arethetypeswrong-class package checks over the packed tarball; sherif/syncpack-class monorepo version checks; type-coverage ratchet from a measured starting value. Each stage is flag-gated in the single-source data file, prints a SKIP line when disabled, and fails with a named cause when enabled but unrunnable.
+- Enforced at: `check-full` only.
+- TS instance: `skills/code-guard-maker/profiles/typescript/templates/.typos.toml.tmpl` and the flag stages in `templates/check-full.mjs.tmpl`.
+- Go instance: none by default (backend-only scope); Go targets enable only the stages their stack records, per the Go profile §7.
+
+## 18. Test execution cost (environment necessity, isolation, duration)
+
+- Purpose: test suites stay fast by construction — expensive per-file environments (DOM emulation) only where a file touches the APIs those environments provide, and shared-worker state mutation isolated by declaration, not by accident.
+- Mechanism options: node/default environment with per-file or per-project opt-in (docblock pragma or filename-suffix routing); an audit script flagging DOM-environment files with no DOM-API use and fake-timer use in shared-environment files; per-package duration-share judging (`judge-tests` class); per-file duration budgets against shrink-only baselines as a deferred, trigger-gated stage.
+- Enforced at: `check-full` (audit and judging); duration budgets only when their trigger fires.
+- TS instance: `skills/code-guard-maker/profiles/typescript/templates/scripts/test-quality/check-test-cost.mjs.tmpl`.
+- Go instance: `skills/code-guard-maker/profiles/go/templates/scripts/judge-tests.sh.tmpl` (duration-share, cache, zero-test judging).
+
+## 19. Query performance (N+1 shapes, eager/lazy exposure, statement budgets)
+
+- Purpose: per-row data access (N+1) is caught early — by a static tripwire where possible and by scaling statement-count tests where static shapes cannot see (helpers, lazy collections).
+- Mechanism options: query-in-loop audit over configured call names (rung-2 script or gate); scaling tests asserting flat statement counts between small and large fixtures through a counting fake or ORM query events; lazy-raise modes enabled inside test sessions so lazy loads fail at the access site; per-route statement budgets in the single-source data file, raised only by recorded data edits.
+- Enforced at: `check-full` (audit stage and the target's own db-tier tests).
+- TS instance: `skills/code-guard-maker/profiles/typescript/templates/scripts/performance/check-query-patterns.mjs.tmpl`.
+- Go instance: `skills/code-guard-maker/profiles/go/templates/repogate/gates/queryloop.go.tmpl`.

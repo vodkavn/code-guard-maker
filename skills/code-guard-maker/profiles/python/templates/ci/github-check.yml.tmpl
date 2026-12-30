@@ -4,9 +4,19 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@SLOT_CHECKOUT_SHA
+      - uses: actions/setup-python@SLOT_SETUP_PYTHON_SHA
         with:
           python-version: SLOT_PYTHON_VERSION
       - run: python3 -m pip install -e .[dev]
       - run: python3 scripts/check-full.py
+  workflow-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@SLOT_CHECKOUT_SHA
+      - uses: actions/setup-python@SLOT_SETUP_PYTHON_SHA
+        with:
+          python-version: SLOT_PYTHON_VERSION
+      - run: python3 -m pip install "zizmor==SLOT_ZIZMOR_VERSION" "actionlint-py==SLOT_ACTIONLINT_VERSION"
+      - run: zizmor .github/workflows
+      - run: actionlint
