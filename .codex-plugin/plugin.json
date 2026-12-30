@@ -1,0 +1,7 @@
+{
+  "name": "code-guard-maker",
+  "version": "0.1.0",
+  "description": "Builds a complete guard-lint system for a new project (discover, generate, seed-verify), extensible per language through profiles for TypeScript, Go, and Python.",
+  "license": "MIT",
+  "skills": "./skills/"
+}
