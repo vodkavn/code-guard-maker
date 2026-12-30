@@ -1,0 +1,46 @@
+"""Full gate: every stage whole-tree. Exit 0 when all pass, 1 otherwise.
+
+No stage skips silently: a missing tool, lockfile, or advisory source fails
+the stage with a named cause.
+"""
+import subprocess
+import sys
+
+SRC_ROOT = "SLOT_SRC_ROOT"
+BOUNDARIES_PATH = "SLOT_BOUNDARIES_PATH"
+REQUIREMENTS_FILE = "SLOT_REQUIREMENTS_FILE"
+
+
+def run_stage(name, args):
+    print(f"check-full: {name}: {' '.join(args)}")
+    try:
+        result = subprocess.run(args)
+    except FileNotFoundError:
+        print(f"check-full: {name}: FAILED (tool not found: {args[0]})", file=sys.stderr)
+        return False
+    if result.returncode != 0:
+        print(f"check-full: {name}: FAILED (exit {result.returncode})", file=sys.stderr)
+        return False
+    return True
+
+
+def main():
+    stages = [
+        ("format", [sys.executable, "-m", "ruff", "format", "--check", "."]),
+        ("lint", [sys.executable, "-m", "ruff", "check", "."]),
+        ("types", [sys.executable, "-m", "mypy", SRC_ROOT]),
+        ("boundaries", [sys.executable, "-m", "importlinter.cli", "lint-imports"]),
+        ("custom", [sys.executable, "-m", "guardcheck.main", "--data", BOUNDARIES_PATH, SRC_ROOT]),
+        ("dead-code", [sys.executable, "-m", "vulture", SRC_ROOT]),
+        ("advisories", [sys.executable, "-m", "pip_audit", "--strict", "-r", REQUIREMENTS_FILE]),
+        ("guard-tests", [sys.executable, "scripts/guardcheck/test_guardcheck.py"]),
+        ("coverage", [sys.executable, "-m", "coverage", "report"]),
+    ]
+    ok = True
+    for name, args in stages:
+        ok = run_stage(name, args) and ok
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

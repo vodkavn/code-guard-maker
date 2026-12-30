@@ -1,0 +1,54 @@
+// Whole-repo gate skeleton (rung 2 of PROFILE.md section 4): facts no single package exhibits.
+// A finding prints as path:line: gate: what is wrong: what to do; any finding exits 1.
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+type finding struct {
+	file    string
+	line    int
+	gate    string
+	message string
+	note    bool
+}
+
+func (f finding) String() string {
+	if f.note {
+		return fmt.Sprintf("%s:%d: %s (note): %s", f.file, f.line, f.gate, f.message)
+	}
+	return fmt.Sprintf("%s:%d: %s: %s", f.file, f.line, f.gate, f.message)
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: repogate <gate>|all|list-exemptions")
+		os.Exit(2)
+	}
+	gates := map[string]func() []finding{
+		"SLOT_GATE_NAME": SLOT_GATE_FUNC,
+	}
+	var found []finding
+	if os.Args[1] == "all" {
+		for _, run := range gates {
+			found = append(found, run()...)
+		}
+	} else if run, ok := gates[os.Args[1]]; ok {
+		found = run()
+	} else {
+		fmt.Fprintln(os.Stderr, "repogate: unknown gate", os.Args[1])
+		os.Exit(2)
+	}
+	failed := false
+	for _, f := range found {
+		fmt.Println(f.String())
+		if !f.note {
+			failed = true
+		}
+	}
+	if failed {
+		os.Exit(1)
+	}
+}

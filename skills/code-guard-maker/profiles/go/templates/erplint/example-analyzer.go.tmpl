@@ -1,0 +1,122 @@
+// LAST RESORT (rung 3 of PROFILE.md section 4): custom analyzer skeleton.
+// Author duties: record why rung 1 (forbidigo/depguard/stock) and rung 2 (whole-repo gate)
+// cannot express this rule; load layout data through the shared loader; ship analysistest
+// cases under testdata/<analyzer>; every report names the fix.
+package main
+
+import (
+	"go/ast"
+	"go/token"
+	"regexp"
+	"strings"
+	"unicode"
+
+	"golang.org/x/tools/go/analysis"
+)
+
+const legacySecretName = `(?i)(signature|hmac|secret|tokenhash|codehash|passwordhash|refreshtoken|otp|csrf)([^a-zA-Z]|$)`
+
+const (
+	secretWords     = "signature hmac secret otp csrf token"
+	descriptorWords = "at attempts count enabled expiration expired expires expiry kind len length name required size ttl type version"
+)
+
+func newExampleSecretCompare() *analysis.Analyzer {
+	legacy := regexp.MustCompile(legacySecretName)
+	isSecret := func(name string) bool {
+		return legacy.MatchString(name) || secretByWords(name)
+	}
+	return &analysis.Analyzer{
+		Name: "SLOT_ANALYZER_NAME",
+		Doc:  "forbids equality comparison on secrets: use a constant-time compare on the byte values",
+		Run: func(pass *analysis.Pass) error {
+			for _, file := range pass.Files {
+				ast.Inspect(file, func(n ast.Node) bool {
+					expr, ok := n.(*ast.BinaryExpr)
+					if !ok || (expr.Op != token.EQL && expr.Op != token.NEQ) {
+						return true
+					}
+					if comparesSecret(isSecret, expr.X, expr.Y) {
+						pass.Reportf(expr.Pos(),
+							"SLOT_ANALYZER_NAME: do not compare a secret with %s: use a constant-time compare on the byte values (crypto/subtle)",
+							expr.Op)
+					}
+					return true
+				})
+			}
+			return nil
+		},
+	}
+}
+
+func nameOfExpr(expr ast.Expr) string {
+	switch e := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		return e.Name
+	case *ast.SelectorExpr:
+		return e.Sel.Name
+	}
+	return ""
+}
+
+func isConstantExpr(expr ast.Expr) bool {
+	switch e := ast.Unparen(expr).(type) {
+	case *ast.BasicLit:
+		return true
+	case *ast.Ident:
+		return e.Name == "nil" || e.Name == "true" || e.Name == "false"
+	}
+	return false
+}
+
+func comparesSecret(isSecret func(string) bool, x, y ast.Expr) bool {
+	if isConstantExpr(x) || isConstantExpr(y) {
+		return false
+	}
+	return isSecret(nameOfExpr(x)) || isSecret(nameOfExpr(y))
+}
+
+func secretByWords(name string) bool {
+	words := splitWords(name)
+	if len(words) == 0 {
+		return false
+	}
+	for _, descriptor := range strings.Fields(descriptorWords) {
+		if words[len(words)-1] == descriptor {
+			return false
+		}
+	}
+	secrets := strings.Fields(secretWords)
+	for _, word := range words {
+		for _, secret := range secrets {
+			if word == secret {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func splitWords(name string) []string {
+	var words []string
+	var run []rune
+	flush := func() {
+		if len(run) > 0 {
+			words = append(words, strings.ToLower(string(run)))
+			run = nil
+		}
+	}
+	for i, r := range name {
+		switch {
+		case !unicode.IsLetter(r):
+			flush()
+		case i > 0 && unicode.IsUpper(r):
+			flush()
+			run = append(run, r)
+		default:
+			run = append(run, r)
+		}
+	}
+	flush()
+	return words
+}

@@ -1,0 +1,23 @@
+{
+  "layers": [
+    { "id": "SLOT_LAYER_ID", "path": "SLOT_LAYER_GLOB", "mayImport": ["SLOT_ALLOWED_LAYER_ID"] }
+  ],
+  "consistency": { "rules": ["SLOT_CONSISTENCY_RULE_ID"] },
+  "structure": { "areas": ["SLOT_AREA_NAME"] },
+  "naming": { "vocabulary": "SLOT_VOCABULARY_PATH" },
+  "generated": { "dirs": ["SLOT_GENERATED_DIR"], "regenerateCommand": "SLOT_REGENERATE_COMMAND" },
+  "residue": { "knipConfigs": ["SLOT_KNIP_CONFIG"] },
+  "duplication": { "minLines": "SLOT_MIN_LINES", "minTokens": "SLOT_MIN_TOKENS" },
+  "size": {
+    "SLOT_TARGET_NAME": {
+      "complexity": "SLOT_COMPLEXITY_MAX",
+      "maxParams": "SLOT_PARAMS_MAX",
+      "maxDepth": "SLOT_DEPTH_MAX",
+      "maxImports": "SLOT_IMPORTS_MAX",
+      "fileLinesHard": "SLOT_FILE_LINES_MAX"
+    }
+  },
+  "coverage": { "defaultFloor": "SLOT_DEFAULT_FLOOR" },
+  "hooks": { "maxOutputLines": "SLOT_MAX_OUTPUT_LINES" },
+  "srcRoots": ["SLOT_SRC_ROOT"]
+}

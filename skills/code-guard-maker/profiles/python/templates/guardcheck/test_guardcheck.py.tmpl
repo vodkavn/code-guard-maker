@@ -1,0 +1,91 @@
+# LAST RESORT companion tests (rung 3): tests beside the rules, AST snippet fixtures.
+# Runner: the project test runner when present, else stdlib unittest via one command:
+#   python3 scripts/guardcheck/test_guardcheck.py
+import ast
+import unittest
+
+try:
+    from .rules import (
+        no_float_for_money,
+        no_print_in_service,
+        no_secret_equality,
+        no_suppression_comment,
+        no_swallowed_except,
+    )
+except ImportError:  # direct script execution inside the package directory
+    from rules import (
+        no_float_for_money,
+        no_print_in_service,
+        no_secret_equality,
+        no_suppression_comment,
+        no_swallowed_except,
+    )
+
+DATA = {
+    "service_globs": ["SLOT_SERVICE_GLOB"],
+    "secret_name_pattern": r"(?i)(signature|secret|token|hmac|otp|csrf)",
+    "suppression_allowed_paths": [],
+    "money_module_globs": ["SLOT_MONEY_MODULE_GLOB"],
+}
+
+
+def run_finder(finder, source, path="SLOT_SAMPLE_PATH"):
+    tree = ast.parse(source)
+    return finder(tree, source, path, DATA)
+
+
+class PrintInServiceTest(unittest.TestCase):
+    def test_print_in_service_fails(self):
+        findings = run_finder(no_print_in_service, "print(value)\n", "SLOT_SERVICE_PATH")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].rule, "guard/no-print-in-service")
+
+    def test_print_outside_service_passes(self):
+        findings = run_finder(no_print_in_service, "print(value)\n", "SLOT_OTHER_PATH")
+        self.assertEqual(findings, [])
+
+
+class SecretEqualityTest(unittest.TestCase):
+    def test_secret_equality_fails(self):
+        findings = run_finder(no_secret_equality, "ok = signature == expected\n")
+        self.assertEqual(len(findings), 1)
+
+    def test_literal_compare_passes(self):
+        findings = run_finder(no_secret_equality, 'ok = kind == "signature"\n')
+        self.assertEqual(findings, [])
+
+
+class SwallowedExceptTest(unittest.TestCase):
+    def test_pass_only_handler_fails(self):
+        source = "try:\n    load()\nexcept Exception:\n    pass\n"
+        findings = run_finder(no_swallowed_except, source)
+        self.assertEqual(len(findings), 1)
+
+    def test_reraising_handler_passes(self):
+        source = "try:\n    load()\nexcept Exception:\n    raise\n"
+        findings = run_finder(no_swallowed_except, source)
+        self.assertEqual(findings, [])
+
+
+class SuppressionCommentTest(unittest.TestCase):
+    def test_noqa_fails(self):
+        findings = run_finder(no_suppression_comment, "import os  # noqa: F401\n")
+        self.assertEqual(len(findings), 1)
+
+    def test_plain_line_passes(self):
+        findings = run_finder(no_suppression_comment, "import os\n")
+        self.assertEqual(findings, [])
+
+
+class FloatForMoneyTest(unittest.TestCase):
+    def test_float_in_money_module_fails(self):
+        findings = run_finder(no_float_for_money, "x = float(total)\n", "SLOT_MONEY_PATH")
+        self.assertEqual(len(findings), 1)
+
+    def test_float_elsewhere_passes(self):
+        findings = run_finder(no_float_for_money, "x = float(total)\n", "SLOT_OTHER_PATH")
+        self.assertEqual(findings, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

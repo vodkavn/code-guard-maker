@@ -1,0 +1,93 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "SLOT_PROJECT_NAME"
+version = "0.1.0"
+requires-python = "SLOT_PYTHON_VERSION"
+
+[dependency-groups]
+dev = [
+  "ruff",
+  "mypy",
+  "import-linter",
+  "vulture",
+  "pip-audit",
+  "coverage",
+]
+
+[tool.ruff]
+target-version = "SLOT_PYTHON_VERSION"
+line-length = "SLOT_LINE_LENGTH"
+
+[tool.ruff.lint]
+select = [
+  "E",
+  "F",
+  "B",
+  "UP",
+  "I",
+  "SIM",
+  "ARG",
+  "RUF",
+  "C9",
+  "PLR",
+  "SLOT_RULE_CATEGORY",
+]
+ignore = ["SLOT_IGNORED_RULE"]
+
+[tool.ruff.lint.per-file-ignores]
+"SLOT_TEST_GLOB" = ["SLOT_IGNORED_RULE"]
+"SLOT_GENERATED_GLOB" = ["ALL"]
+
+[tool.ruff.mccabe]
+max-complexity = "SLOT_MAX_COMPLEXITY"
+
+[tool.ruff.lint.pylint]
+max-branches = "SLOT_MAX_BRANCHES"
+max-statements = "SLOT_MAX_STATEMENTS"
+
+[tool.mypy]
+python_version = "SLOT_PYTHON_VERSION"
+strict = true
+warn_unused_ignores = true
+warn_return_any = true
+
+[[tool.mypy.overrides]]
+module = "SLOT_LEGACY_MODULE_GLOB"
+disallow_untyped_defs = false
+warn_return_any = false
+
+[tool.importlinter]
+root_packages = ["SLOT_ROOT_PACKAGE"]
+
+[[tool.importlinter.contracts]]
+name = "layers"
+type = "layers"
+layers = [
+  "SLOT_HIGH_LAYER",
+  "SLOT_MID_LAYER",
+  "SLOT_LOW_LAYER",
+]
+
+[[tool.importlinter.contracts]]
+name = "independence"
+type = "independence"
+modules = [
+  "SLOT_HIGH_LAYER",
+  "SLOT_LOW_LAYER",
+]
+
+[tool.vulture]
+min_confidence = "SLOT_VULTURE_MIN_CONFIDENCE"
+exclude = ["SLOT_EXCLUDE_GLOB"]
+paths = ["SLOT_SRC_ROOT"]
+
+[tool.coverage.run]
+source = ["SLOT_SRC_ROOT"]
+branch = true
+omit = ["SLOT_GENERATED_GLOB"]
+
+[tool.coverage.report]
+fail_under = "SLOT_COVERAGE_FAIL_UNDER"

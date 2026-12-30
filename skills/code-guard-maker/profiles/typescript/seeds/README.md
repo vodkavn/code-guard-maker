@@ -1,0 +1,32 @@
+# TypeScript Seeds
+
+Deliberate-violation fixtures for the TypeScript profile.
+Every file in this directory is excluded from lint scope in the skill repo by path, and excluded from application lint scope in a target project by the exclusion patterns of its single-source guard data.
+Copy one seed at a time into the matching source path class, run its command, record the result, revert the copy. Never commit a seed in application scope.
+
+## Seed table
+
+| Seed file | Expected rule | Command | Expected exit / finding signature |
+| --- | --- | --- | --- |
+| `stock-lint.seed.ts` | `typescript/no-explicit-any` | `node scripts/tools/lint-edited-file.mjs` with stdin JSON naming the copied file, or `oxlint --max-warnings=0 <file>` | Exit 2 (edit loop) or 1 (direct oxlint); finding names `no-explicit-any` |
+| `type-aware.seed.ts` | `typescript/no-floating-promises` | `oxlint --type-aware --max-warnings=0 -c .oxlintrc.types.json --disable-nested-config <file>` | Non-zero exit; finding names `no-floating-promises` on the unhandled call line |
+| `custom-rule.seed.ts` | `SLOT_PLUGIN_NAME/SLOT_RULE_ID` (secret-equality shape) | `oxlint --max-warnings=0 <file>` | Non-zero exit; finding carries the rule fix hint text from the hints module |
+| `boundary.seed.ts` | `no-restricted-imports` | `oxlint --max-warnings=0 <file>` placed under a `SLOT_LAYER_GLOB` directory | Non-zero exit; finding names `no-restricted-imports` and the destination guidance |
+| `size.seed.ts` | Size metrics gate (`maxParams`, `maxDepth` keys in `guard-data.json`) | `node scripts/size/lint-metrics.mjs <file>` or the metrics stage of `check-fast` | Non-zero exit; report names the exceeded metric key and value |
+| `suppression.seed.ts` | `unicorn/no-abusive-eslint-disable` | `oxlint --max-warnings=0 <file>` | Non-zero exit; finding names the disable directive |
+| `test-quality.seed.test.ts` | Test-quality rule: test with no assertion | Test lint stage of `check-full` (`lint:tests` equivalent) | Non-zero exit; finding names the assertion rule and the test case name |
+
+## Probe table
+
+| Probe file | Pattern under test | Command | Expected result |
+| --- | --- | --- | --- |
+| `probe-import.seed.ts` | Same-layer sibling import with a slot name | `oxlint --max-warnings=0 <file>` | Exit 0, no finding |
+| `probe-test.seed.test.ts` | Test case carrying an assertion | Test lint stage of `check-full` | Exit 0, no finding |
+| `probe-secret-safe.seed.ts` | Length check plus constant-time comparison | `oxlint --max-warnings=0 <file>` | Exit 0, no finding from the secret-equality rule |
+
+## Recipe
+
+1. Clean tree: run `check-fast` and `check-full` with no seed copied in. Both exit 0.
+2. Per seed: copy, run, compare exit and signature, revert.
+3. Per probe: copy, run, confirm exit 0, revert.
+4. Post-edit hook: feed a sample stdin JSON record `{"tool_input":{"file_path":"<seed copy path>"}}` to `lint-edited-file`; confirm exit 2 and output at or under the configured line cap; repeat on a probe copy; confirm exit 0.

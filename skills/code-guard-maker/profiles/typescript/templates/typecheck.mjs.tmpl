@@ -1,0 +1,45 @@
+import { spawn } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+export const PROJECTS = {
+  "SLOT_TSC_PROJECT_NAME": { cwd: "SLOT_TSC_PROJECT_DIR", args: ["-p", "SLOT_TSC_CONFIG", "--noEmit"] },
+};
+
+const MAX_CONCURRENT = Number(process.env.TYPECHECK_CONCURRENCY) || 2;
+
+function runTsc(name) {
+  const { cwd, args } = PROJECTS[name];
+  return new Promise((done) => {
+    const child = spawn(join(ROOT, cwd, "node_modules/.bin/tsc"), args, {
+      cwd: join(ROOT, cwd),
+    });
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    child.on("close", (code) => done({ name, code, output }));
+  });
+}
+
+export async function typecheck(names, run = runTsc, log = console.error) {
+  const unknown = names.filter((name) => !(name in PROJECTS));
+  if (names.length === 0 || unknown.length > 0) {
+    throw new Error(`Usage: typecheck.mjs ${Object.keys(PROJECTS).join("|")}...`);
+  }
+  const queue = [...new Set(names)];
+  const results = [];
+  const worker = async () => {
+    for (let name = queue.shift(); name; name = queue.shift()) results.push(await run(name));
+  };
+  await Promise.all(Array.from({ length: MAX_CONCURRENT }, worker));
+  for (const { name, code, output } of results) {
+    if (code !== 0) log(`tsc ${name} failed:\n${output}`);
+  }
+  return results.some(({ code }) => code !== 0) ? 1 : 0;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exit(await typecheck(process.argv.slice(2)));
+}

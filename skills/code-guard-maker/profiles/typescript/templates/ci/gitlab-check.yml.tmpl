@@ -1,0 +1,6 @@
+check:
+  image: node:SLOT_NODE_VERSION
+  script:
+    - corepack enable
+    - pnpm install --frozen-lockfile
+    - node scripts/tools/check-full.mjs

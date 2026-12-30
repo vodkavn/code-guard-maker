@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code Guard Maker"
+  short_description: "Builds a guard-lint system for a new project, per language profile."
+  default_prompt: "Build a guard-lint system for this project."

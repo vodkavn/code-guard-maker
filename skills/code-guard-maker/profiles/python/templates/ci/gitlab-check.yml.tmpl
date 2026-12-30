@@ -1,0 +1,5 @@
+check:
+  image: python:SLOT_PYTHON_VERSION
+  script:
+    - python3 -m pip install -e .[dev]
+    - python3 scripts/check-full.py

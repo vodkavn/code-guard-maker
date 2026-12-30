@@ -1,0 +1,52 @@
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := check-full
+
+GO ?= go
+GOLANGCI := scripts/lint-tool.sh golangci-lint
+ERPLINT := scripts/lint-tool.sh erplint
+GEN_DIRS := SLOT_GENERATED_DIR
+
+.PHONY: fmt fmt-check lint lint-erp lint-repo gen-drift check-fast check-full list-exemptions lint-edited-file
+
+fmt:
+	$(GOLANGCI) fmt
+
+fmt-check:
+	$(GOLANGCI) fmt --diff
+
+lint-erp:
+	GOFLAGS=-tags=SLOT_BUILD_TAG $(ERPLINT) ./...
+
+lint: lint-erp
+	$(GO) mod tidy -diff
+	$(GOLANGCI) config verify
+	$(GOLANGCI) run --allow-serial-runners ./...
+
+lint-repo:
+	$(GO) run ./tools/repogate all
+
+gen-drift:
+	scripts/gen-drift.sh $(GEN_DIRS)
+	git diff --exit-code -- $(GEN_DIRS)
+
+list-exemptions:
+	@$(GO) run ./tools/repogate list-exemptions
+
+lint-edited-file:
+	@scripts/lint-edited-file.sh $(ARGS)
+
+check-fast:
+	@status=0; \
+	$(MAKE) --no-print-directory gen-drift-fast || status=1; \
+	$(MAKE) --no-print-directory fmt-check lint || status=1; \
+	exit $$status
+
+gen-drift-fast:
+	@scripts/gen-drift.sh $(GEN_DIRS)
+
+check-full:
+	@status=0; \
+	$(MAKE) --no-print-directory gen-drift || status=1; \
+	$(MAKE) --no-print-directory -k lint lint-repo || status=1; \
+	exit $$status

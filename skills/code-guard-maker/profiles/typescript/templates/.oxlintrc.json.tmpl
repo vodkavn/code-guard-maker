@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node", "react"],
+  "categories": {
+    "correctness": "warn"
+  },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "unicorn/no-abusive-eslint-disable": "error",
+    "eslint/no-warning-comments": ["error", { "terms": ["todo", "fixme", "oxlint-disable", "eslint-disable"], "location": "anywhere" }],
+    "SLOT_PLUGIN_NAME/SLOT_RULE_ID": "error"
+  },
+  "overrides": [
+    {
+      "files": ["SLOT_LAYER_GLOB"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [{ "group": ["SLOT_FORBIDDEN_IMPORT"], "message": "SLOT_DESTINATION" }] }]
+      }
+    }
+  ],
+  "ignorePatterns": ["SLOT_GENERATED_GLOB"],
+  "jsPlugins": ["SLOT_PLUGIN_PATH"]
+}

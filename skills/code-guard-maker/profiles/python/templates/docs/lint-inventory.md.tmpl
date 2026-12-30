@@ -1,0 +1,10 @@
+# Lint inventory
+
+One row per rule. Status labels: enforced, partial, prose-only, not-applicable, deferred, open.
+
+| Rule | Class | Enforced-by | Entrypoint | Status |
+| --- | --- | --- | --- | --- |
+| SLOT_RULE_ID | stock (Ruff) | pyproject.toml [tool.ruff.lint] | check-fast, check-full | SLOT_STATUS |
+| guard/SLOT_CUSTOM_RULE_ID | rung 3 custom | scripts/guardcheck/rules.py | lint-edited-file, check-full | SLOT_STATUS |
+
+Rung decisions: for every guard/ row, record why rung 1 (stock config) and rung 2 (whole-repo script) were insufficient before the rule id.

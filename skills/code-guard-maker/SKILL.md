@@ -1,0 +1,97 @@
+---
+name: code-guard-maker
+description: Full-maker skill that builds a guard-lint system for a new project (discover, generate, seed-verify), extensible per language through profiles. Use when building guard lint for a new project or repo, setting up lint gates, code standards, bộ guard lint, dựng bộ lint, thiết lập lint, tiêu chuẩn code, khung kiểm tra code. Triggers include "guard lint", "lint gate", "setup lint for a new project", "build a lint system", "dựng bộ guard lint", "tạo bộ lint cho dự án mới".
+---
+
+# Code Guard Maker
+
+Build a complete guard-lint system for a new project.
+Discover the project. Generate configs, custom rules, entrypoints and hooks.
+Seed-verify every guard on a clean tree and on planted violations.
+Select one language profile from [profiles/registry.md](profiles/registry.md).
+Profiles carry language-specific content. Core files stay language-neutral.
+
+## When to use
+
+- A new project or repo needs a guard-lint system from zero.
+- An existing project needs a guard system built to the profile contract.
+- A language profile in [profiles/registry.md](profiles/registry.md) needs filling or extending.
+
+## When not to use
+
+- Running lint on existing code without building or changing the guard system.
+- Fixing a single lint finding in a project.
+- Designing product behaviour, domain rules, or application logic.
+- Adding business rules as lint rules without a domain owner in the target project.
+
+## Three-speed enforcement model
+
+Every profile wires the same rule set at three speeds.
+
+| Speed | Entrypoint | Trigger | Scope |
+| --- | --- | --- | --- |
+| Edit loop | `lint-edited-file` | Agent or editor edit | Edited files only |
+| Fast gate | `check-fast` | Pre-commit hook, before staging | Staged or changed scope |
+| Full gate | `check-full` | Pre-push hook, CI | Whole repo |
+
+The three entrypoints call the same rules with the same thresholds.
+Speed changes scope and cost. Speed never changes the rule set.
+CI calls the full entrypoint when the target project has CI.
+A missing CI provider means the pre-push full gate is the top gate.
+The skill asks the provider at discover time. Default value: none.
+
+## Workflow
+
+Follow [references/core-workflow.md](references/core-workflow.md) in order.
+
+1. Discover. Answer every discover question in section 1 of the core workflow.
+2. Select a profile. Read [profiles/registry.md](profiles/registry.md). Match detection signals against the target project.
+3. Generate. Copy profile templates. Fill domain slots with values from the target project owner.
+4. Wire. Install the three entrypoints, git hooks, and the agent post-edit hook.
+5. Seed-verify. Run the verification steps in the core workflow. Record results against [profiles/_template/seeds/README.md](profiles/_template/seeds/README.md) format.
+
+Reference map:
+
+- [references/core-workflow.md](references/core-workflow.md) — discover, generate, verify, deliverables.
+- [references/profile-contract.md](references/profile-contract.md) — the 15 mandatory profile sections.
+- [references/rule-taxonomy.md](references/rule-taxonomy.md) — guard classes and instance paths.
+- [references/classification.md](references/classification.md) — portable, stack-specific, domain-slot separation.
+- [references/exemptions-and-ratchets.md](references/exemptions-and-ratchets.md) — exemption registry and ratchet rules.
+- [references/adding-a-language.md](references/adding-a-language.md) — add a language profile.
+- [references/harness-compatibility.md](references/harness-compatibility.md) — per-harness skill discovery paths and install evidence.
+- [profiles/registry.md](profiles/registry.md) — profile selection table.
+- [profiles/_template/PROFILE.md](profiles/_template/PROFILE.md) — profile skeleton.
+
+## Profile selection
+
+Read the registry rows. Match the detection signals column against the target tree.
+Select exactly one profile per language target.
+A monorepo with several languages selects one profile per language.
+No matching row means stop. Follow [references/adding-a-language.md](references/adding-a-language.md).
+
+## Halt gates
+
+Stop and report. Do not generate around a halt.
+
+- A required entrypoint cannot run. Stop.
+- A tool cannot install or a version cannot pin. Stop.
+- The clean tree fails a guard. Stop. Fix the guard or the tree first.
+- A seed violation passes without the expected finding. Stop. The guard is not enforced.
+- A false-positive probe fails. Stop. Narrow the rule.
+- A domain slot has no owner-supplied value. Stop. Request the value.
+- Sources conflict on a toolchain choice. Stop. Request a decision.
+
+## Hard gates on output
+
+- No silent skip. A missing tool, missing sibling repo, offline advisory source, or shallow clone produces a fail or an explicit blocked report. Never a pass.
+- No suppression comment in generated code. The exemption registry is the sole escape. See [references/exemptions-and-ratchets.md](references/exemptions-and-ratchets.md).
+- No claim of done without clean-tree pass and seed verification. Every seed records file, expected rule, command, and exit or finding signature.
+- No threshold value in prose. Every threshold lives in one single-source data file in the target project.
+- No domain value copied from an example project. Domain slots take values from the target project owner only. See [references/classification.md](references/classification.md).
+
+## Adding a language
+
+Copy [profiles/_template](profiles/_template/PROFILE.md) to `profiles/<lang>/`.
+Fill the 15 contract sections.
+Add one registry row.
+Core files do not change. See [references/adding-a-language.md](references/adding-a-language.md).

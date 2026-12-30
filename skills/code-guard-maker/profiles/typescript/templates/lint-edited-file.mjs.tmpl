@@ -1,0 +1,52 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(__dirOrSelf()), "../..");
+const LINTED = /SLOT_SRC_GLOB/;
+const MAX_LINES = Number(process.env.SLOT_MAX_OUTPUT_LINES) || 30;
+
+function __dirOrSelf() {
+  return dirname(fileURLToPath(import.meta.url));
+}
+
+export function lintTarget(stdin, root = ROOT) {
+  let input;
+  try {
+    input = JSON.parse(stdin);
+  } catch {
+    return null;
+  }
+  const file = input?.tool_input?.file_path;
+  if (typeof file !== "string") return null;
+  const path = relative(root, resolve(root, file)).split("\\").join("/");
+  return LINTED.test(path) ? path : null;
+}
+
+function run(args) {
+  const result = spawnSync(join(ROOT, "node_modules/.bin/oxlint"), args, {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  return result.status === 0 ? "" : `${result.stdout}${result.stderr}`.trim();
+}
+
+function main() {
+  const path = lintTarget(readFileSync(0, "utf8"));
+  if (!path) return 0;
+  const findings = [
+    run(["--max-warnings=0", path]),
+    run(["--type-aware", "--max-warnings=0", "-c", "SLOT_TYPES_CONFIG", "--disable-nested-config", path]),
+  ].filter(Boolean);
+  if (findings.length === 0) return 0;
+  const lines = findings.join("\n").split("\n");
+  const shown = lines.slice(0, MAX_LINES).join("\n");
+  const more = lines.length > MAX_LINES ? `\n... ${lines.length - MAX_LINES} more lines` : "";
+  process.stderr.write(
+    `${path} fails lint. Fix the code (no disable comments); each message names the fix.\n${shown}${more}\n`,
+  );
+  return 2;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(main());

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+max_lines=SLOT_MAX_OUTPUT_LINES
+
+arguments=$#
+edited=("$@")
+if [ "$arguments" -eq 0 ] && [ ! -t 0 ]; then
+  edited=("$(jq -r '.tool_input.file_path // empty' 2>/dev/null || true)")
+fi
+
+not_linted() { [ "$arguments" -eq 0 ] || echo "$1: not linted, no such file in this repository" >&2; }
+
+files=()
+declare -A directories=()
+for file in "${edited[@]}"; do
+  case "$file" in
+    *.go) ;;
+    *) continue ;;
+  esac
+  abs="$(realpath -m -- "$file")"
+  case "$abs" in
+    "$root"/*) ;;
+    *) not_linted "$file"; continue ;;
+  esac
+  [ -f "$abs" ] || { not_linted "$file"; continue; }
+  rel="${abs#"$root"/}"
+  case "/$rel" in
+    */testdata/* | */vendor/* | */node_modules/* | */.*) continue ;;
+  esac
+  files+=("$rel")
+  directories["./$(dirname "$rel")"]=1
+done
+[ "${#files[@]}" -gt 0 ] || exit 0
+packages=("${!directories[@]}")
+cd "$root" || exit 2
+
+findings=""
+for rel in "${files[@]}"; do
+  before="$(sha256sum <"$rel")"
+  if ! output="$(scripts/lint-tool.sh golangci-lint fmt "$rel" 2>&1)"; then
+    findings+="${output:-golangci-lint fmt failed}"$'\n'
+  fi
+  [ "$(sha256sum <"$rel")" = "$before" ] || echo "$rel: formatted (the file on disk changed, read it again before editing)" >&2
+done
+
+output=""
+output+="$(scripts/lint-tool.sh golangci-lint run --allow-serial-runners "${packages[@]}" 2>&1)" || true
+if [ -d tools/erplint ]; then
+  output+="$(GOFLAGS=-tags=SLOT_BUILD_TAG scripts/lint-tool.sh erplint "${packages[@]}" 2>&1)" || true
+fi
+findings+="$output"
+
+[ -z "$findings" ] && exit 0
+
+total="$(printf '%s' "$findings" | wc -l)"
+{
+  echo "${files[*]} fails lint. Fix the code (no suppression comments); each message names the rule."
+  printf '%s' "$findings" | head -n "$max_lines"
+  if [ "$total" -gt "$max_lines" ]; then
+    echo "... $((total - max_lines)) more lines; run: make check-fast"
+  fi
+} >&2
+exit 2

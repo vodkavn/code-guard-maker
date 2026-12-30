@@ -1,0 +1,15 @@
+repos:
+  - repo: local
+    hooks:
+      - id: check-fast
+        name: check-fast
+        entry: python3 scripts/check-fast.py
+        language: system
+        types: [python]
+        stages: [pre-commit]
+      - id: check-full
+        name: check-full
+        entry: python3 scripts/check-full.py
+        language: system
+        types: [python]
+        stages: [pre-push]

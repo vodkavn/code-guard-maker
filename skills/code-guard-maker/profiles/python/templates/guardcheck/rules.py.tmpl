@@ -1,0 +1,134 @@
+# LAST RESORT (rung 3 of PROFILE.md section 4): custom AST rules.
+# Author duties: record why rung 1 (stock config) and rung 2 (whole-repo script) cannot
+# express this rule; keep one finder per rule; ship beside-rule tests in
+# test_guardcheck.py; every finding message names the fix.
+import ast
+import fnmatch
+import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Finding:
+    path: str
+    line: int
+    rule: str
+    message: str
+
+    def __str__(self) -> str:
+        return f"{self.path}:{self.line}: {self.rule}: {self.message}"
+
+
+def _matches(path: str, patterns) -> bool:
+    return any(fnmatch.fnmatch(path, pattern) for pattern in patterns or [])
+
+
+def _operand_name(node) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return ""
+
+
+SUPPRESSION_RE = re.compile(r"#\s*(noqa\b|type:\s*ignore\b|mypy:\s*(disable|ignore)\b)")
+
+
+def no_print_in_service(tree, source, path, data):
+    if not _matches(path, data.get("service_globs")):
+        return []
+    findings = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print":
+            findings.append(
+                Finding(
+                    path,
+                    node.lineno,
+                    "guard/no-print-in-service",
+                    "print in a service module: log through the configured logger instead",
+                )
+            )
+    return findings
+
+
+def no_secret_equality(tree, source, path, data):
+    pattern = re.compile(data.get("secret_name_pattern") or r"(?i)(signature|secret|token|hmac|otp|csrf)")
+    findings = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Compare):
+            continue
+        if not any(isinstance(op, (ast.Eq, ast.NotEq)) for op in node.ops):
+            continue
+        operands = [node.left, *node.comparators]
+        if any(isinstance(operand, ast.Constant) for operand in operands):
+            continue
+        if any(pattern.search(_operand_name(operand)) for operand in operands):
+            findings.append(
+                Finding(
+                    path,
+                    node.lineno,
+                    "guard/no-secret-equality",
+                    "secret compared with == or !=: use a constant-time compare on the byte values",
+                )
+            )
+    return findings
+
+
+def no_swallowed_except(tree, source, path, data):
+    findings = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ExceptHandler) and node.body and all(
+            isinstance(stmt, ast.Pass) for stmt in node.body
+        ):
+            findings.append(
+                Finding(
+                    path,
+                    node.lineno,
+                    "guard/no-swallowed-except",
+                    "exception swallowed by a pass-only handler: log with context or re-raise as a domain error",
+                )
+            )
+    return findings
+
+
+def no_suppression_comment(tree, source, path, data):
+    if _matches(path, data.get("suppression_allowed_paths")):
+        return []
+    findings = []
+    for lineno, line in enumerate(source.splitlines(), start=1):
+        if SUPPRESSION_RE.search(line):
+            findings.append(
+                Finding(
+                    path,
+                    lineno,
+                    "guard/no-suppression-comment",
+                    "suppression directive in code: fix the finding or record an exemption-registry entry",
+                )
+            )
+    return findings
+
+
+def no_float_for_money(tree, source, path, data):
+    if not _matches(path, data.get("money_module_globs")):
+        return []
+    findings = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "float":
+            findings.append(
+                Finding(
+                    path,
+                    node.lineno,
+                    "guard/no-float-for-money",
+                    "float() in a money module: use the configured money type",
+                )
+            )
+    return findings
+
+
+RULES = [
+    ("guard/no-print-in-service", no_print_in_service),
+    ("guard/no-secret-equality", no_secret_equality),
+    ("guard/no-swallowed-except", no_swallowed_except),
+    ("guard/no-suppression-comment", no_suppression_comment),
+    ("guard/no-float-for-money", no_float_for_money),
+]

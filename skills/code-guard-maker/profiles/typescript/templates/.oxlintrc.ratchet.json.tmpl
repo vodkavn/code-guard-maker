@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node", "react"],
+  "categories": {
+    "correctness": "off"
+  },
+  "rules": {
+    "typescript/no-non-null-assertion": "warn",
+    "SLOT_PLUGIN_NAME/SLOT_RULE_ID": "warn"
+  },
+  "ignorePatterns": ["SLOT_GENERATED_GLOB"],
+  "jsPlugins": ["SLOT_PLUGIN_PATH"]
+}

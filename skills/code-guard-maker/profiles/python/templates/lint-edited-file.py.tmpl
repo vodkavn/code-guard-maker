@@ -1,0 +1,61 @@
+"""Edit-loop entry point: format and lint the one edited file.
+
+Reads hook JSON on stdin (tool_input.file_path). Exit 0 when clean or not a
+linted Python file, exit 2 on findings with output capped at MAX_OUTPUT_LINES.
+"""
+import fnmatch
+import json
+import subprocess
+import sys
+
+MAX_OUTPUT_LINES = "SLOT_MAX_OUTPUT_LINES"
+SRC_GLOB = "SLOT_SRC_GLOB"
+EXCLUDED_PARTS = ("testdata", "vendor", "node_modules")
+
+
+def lint_target(stdin_text):
+    try:
+        payload = json.loads(stdin_text)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    file_path = (payload.get("tool_input") or {}).get("file_path")
+    if not isinstance(file_path, str) or not file_path.endswith(".py"):
+        return None
+    if any(part in EXCLUDED_PARTS for part in file_path.split("/")):
+        return None
+    if not fnmatch.fnmatch(file_path, SRC_GLOB):
+        return None
+    return file_path
+
+
+def run(args):
+    result = subprocess.run(args, capture_output=True, text=True)
+    if result.returncode == 0:
+        return ""
+    return (result.stdout + result.stderr).strip()
+
+
+def main():
+    path = lint_target(sys.stdin.read())
+    if path is None:
+        return 0
+    findings = [
+        run([sys.executable, "-m", "ruff", "format", path]),
+        run([sys.executable, "-m", "ruff", "check", "--output-format=concise", path]),
+        run([sys.executable, "-m", "guardcheck.main", "--data", "scripts/guard-data/boundaries.json", path]),
+    ]
+    findings = [text for text in findings if text]
+    if not findings:
+        return 0
+    cap = int(MAX_OUTPUT_LINES) if str(MAX_OUTPUT_LINES).isdigit() else 40
+    lines = "\n".join(findings).splitlines()
+    shown = "\n".join(lines[:cap])
+    more = f"\n... {len(lines) - cap} more lines" if len(lines) > cap else ""
+    sys.stderr.write(
+        f"{path} fails lint. Fix the code (no suppression comments); each message names the fix.\n{shown}{more}\n"
+    )
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

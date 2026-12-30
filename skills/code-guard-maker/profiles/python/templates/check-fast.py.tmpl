@@ -1,0 +1,38 @@
+"""Fast gate: format check, stock lint, boundary contracts, changed-scope types.
+
+Exit 0 when every stage passes, 1 otherwise. A stage that cannot start
+(missing tool, missing lockfile) fails the gate with a named cause.
+"""
+import subprocess
+import sys
+
+SRC_ROOT = "SLOT_SRC_ROOT"
+CHANGED_TOOL = "SLOT_CHANGED_ONLY_TOOL"
+
+
+def run_stage(name, args):
+    print(f"check-fast: {name}: {' '.join(args)}")
+    result = subprocess.run(args)
+    if result.returncode != 0:
+        print(f"check-fast: {name}: FAILED (exit {result.returncode})", file=sys.stderr)
+        return False
+    return True
+
+
+def main():
+    stages = [
+        ("format", [sys.executable, "-m", "ruff", "format", "--check", SRC_ROOT]),
+        ("lint", [sys.executable, "-m", "ruff", "check", SRC_ROOT]),
+        ("boundaries", [sys.executable, "-m", "importlinter.cli", "lint-imports"]),
+        ("custom", [sys.executable, "-m", "guardcheck.main", "--data", "scripts/guard-data/boundaries.json", SRC_ROOT]),
+    ]
+    if CHANGED_TOOL:
+        stages.append(("types-changed", [CHANGED_TOOL]))
+    ok = True
+    for name, args in stages:
+        ok = run_stage(name, args) and ok
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

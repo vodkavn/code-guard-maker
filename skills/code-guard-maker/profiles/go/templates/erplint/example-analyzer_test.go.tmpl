@@ -1,0 +1,15 @@
+// LAST RESORT companion test (rung 3): test beside the analyzer with analysistest.
+package main
+
+import (
+	"path/filepath"
+	"testing"
+
+	"golang.org/x/tools/go/analysis/analysistest"
+)
+
+func TestExampleSecretCompare(t *testing.T) {
+	t.Parallel()
+	testdata := filepath.Join(analysistest.TestData(), "SLOT_ANALYZER_NAME")
+	analysistest.Run(t, testdata, newExampleSecretCompare(), "SLOT_GO_MODULE/SLOT_PACKAGE_PATH")
+}

@@ -1,0 +1,41 @@
+// LAST RESORT (rung 3 of PROFILE.md section 4): custom AST rule skeleton.
+// Author duties: record why rung 1 (stock/config) and rung 2 (whole-repo script) cannot
+// express this rule; keep per-file logic in a shared finder when reuse grows; ship the
+// beside-rule test; add a fix hint keyed by rule id in fix-hints.mjs.
+const SECRET_NAME = /SLOT_SECRET_NAME_PATTERN/i;
+const OPERATORS = new Set(["===", "!==", "==", "!="]);
+
+function nameOf(node) {
+  if (node.type === "Identifier") return node.name;
+  if (node.type === "MemberExpression" && !node.computed && node.property.type === "Identifier") {
+    return node.property.name;
+  }
+  return undefined;
+}
+
+const isConstant = (node) =>
+  node.type === "Literal" ||
+  node.type === "TemplateLiteral" ||
+  (node.type === "Identifier" && node.name === "undefined");
+
+export const exampleRule = {
+  meta: {
+    type: "problem",
+    messages: {
+      compare: "SLOT_FIX_HINT_TEXT (not {{operator}} on a secret-shaped name).",
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      BinaryExpression(node) {
+        if (!OPERATORS.has(node.operator)) return;
+        if (isConstant(node.left) || isConstant(node.right)) return;
+        const names = [nameOf(node.left), nameOf(node.right)];
+        if (names.some((name) => name !== undefined && SECRET_NAME.test(name))) {
+          context.report({ node, messageId: "compare", data: { operator: node.operator } });
+        }
+      },
+    };
+  },
+};

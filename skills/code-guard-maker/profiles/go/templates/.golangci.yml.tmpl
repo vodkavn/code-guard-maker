@@ -1,0 +1,89 @@
+version: "2"
+run:
+  timeout: 5m
+  tests: true
+  build-tags:
+    - SLOT_BUILD_TAG
+  modules-download-mode: readonly
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
+formatters:
+  enable:
+    - gofumpt
+    - gci
+  settings:
+    gofumpt:
+      module-path: SLOT_MODULE_PATH
+    gci:
+      sections:
+        - standard
+        - default
+        - localmodule
+      custom-order: true
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - gosec
+    - depguard
+    - forbidigo
+    - gocyclo
+    - dupl
+    - revive
+    - gocritic
+    - modernize
+    - nolintlint
+    - sloglint
+    - thelper
+    - tparallel
+    - usetesting
+  settings:
+    errcheck:
+      check-type-assertions: true
+      check-blank: true
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+    gocyclo:
+      min-complexity: SLOT_GOCYCLO_MIN
+    dupl:
+      threshold: SLOT_DUPL_THRESHOLD
+    revive:
+      rules:
+        - name: argument-limit
+          arguments: [SLOT_ARG_LIMIT]
+        - name: max-control-nesting
+          arguments: [SLOT_NESTING_LIMIT]
+        - name: file-length-limit
+          arguments:
+            - max: SLOT_FILE_MAX
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: SLOT_FORBIDDEN_CALL
+          msg: "SLOT_FORBIDDEN_MESSAGE"
+    depguard:
+      rules:
+        banned-libraries:
+          files:
+            - $all
+          deny:
+            - pkg: SLOT_BANNED_PACKAGE
+              desc: "SLOT_BANNED_DESC"
+        layer-packages:
+          files:
+            - SLOT_LAYER_PACKAGE_GLOB
+          deny:
+            - pkg: SLOT_BANNED_PACKAGE
+              desc: "SLOT_BANNED_DESC"

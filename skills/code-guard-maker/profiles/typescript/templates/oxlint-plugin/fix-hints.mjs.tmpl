@@ -1,0 +1,11 @@
+// LAST RESORT support (rung 3): one fix-hint line per structural rule id.
+// The hints test fails when a reported id has no hint. Keep hints imperative and short.
+const HINTS = {
+  "SLOT_RULE_ID": "SLOT_FIX_HINT_TEXT.",
+};
+
+export function hintFor(ruleId) {
+  return HINTS[ruleId];
+}
+
+export default HINTS;

@@ -1,0 +1,28 @@
+// LAST RESORT (rung 3 of PROFILE.md section 4): register an analyzer here only with a recorded
+// rung 1-2 insufficiency note in the target rule inventory.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"golang.org/x/tools/go/analysis"
+	"golang.org/x/tools/go/analysis/multichecker"
+)
+
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "-V=full" {
+		if _, err := fmt.Fprintf(os.Stdout, "SLOT_ANALYZER_TOOL slot-analyzers\n"); err != nil {
+			fmt.Fprintln(os.Stderr, "slot-analyzers:", err)
+			os.Exit(2)
+		}
+		return
+	}
+	multichecker.Main(analyzers()...)
+}
+
+func analyzers() []*analysis.Analyzer {
+	return []*analysis.Analyzer{
+		newExampleSecretCompare(),
+	}
+}

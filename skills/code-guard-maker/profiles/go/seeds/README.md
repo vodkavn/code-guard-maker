@@ -1,0 +1,32 @@
+# Go Seeds
+
+Deliberate-violation fixtures for the Go profile.
+Every file in this directory is excluded from lint scope in the skill repo by path, and excluded from application lint scope in a target project by path exclusion (the `testdata` exclusion shape for analyzer fixtures, plus the seed directory exclusion in the target single-source data).
+Copy one seed at a time into the matching package class, run its command, record the result, revert the copy. Never commit a seed in application scope.
+
+## Seed table
+
+| Seed file | Expected rule | Command | Expected exit / finding signature |
+| --- | --- | --- | --- |
+| `stock-lint.seed.go` | `errcheck` (discarded error) | `make check-fast` with the seed copied into a normal package, or the package-scoped stock lint from PROFILE §10 | Non-zero exit; finding names `errcheck` on the discarded error line |
+| `typegate.seed.go` | `govet` printf check | Stock lint stage (`golangci-lint run` / `go vet ./...`) | Non-zero exit; `go vet` printf finding on the format call line |
+| `custom-analyzer.seed.go` | `SLOT_ANALYZER_NAME` (secret-compare shape) | Analyzer stage (`make lint-erp` equivalent, `go vet -vettool` over the package) | Non-zero exit; report carries the analyzer name and the constant-time fix sentence |
+| `boundary.seed.go` | `depguard` layer rule for `SLOT_LAYER_PACKAGE_GLOB` files | Stock lint stage with the seed copied under a service-class package path | Non-zero exit; finding names `depguard` transport-free style rule and the package |
+| `size.seed.go` | `revive` `argument-limit` and `max-control-nesting` | Stock lint stage | Non-zero exit; findings name both revive rules with the configured limits |
+| `suppression.seed.go` | `nodirective` analyzer; `nolintlint` as backstop | Analyzer stage, then stock lint stage | Analyzer report names the directive comment; stock run names `nolintlint` on the same line |
+| `test-quality.seed_test.go` | `testbody` analyzer shape (test with no assertion) | Analyzer stage over the copied test package | Non-zero exit; report names the test-body rule and the test function |
+
+## Probe table
+
+| Probe file | Pattern under test | Command | Expected result |
+| --- | --- | --- | --- |
+| `probe-secret-safe.seed.go` | Constant-time secret comparison | Analyzer stage | Exit 0, no finding from the secret-compare analyzer |
+| `probe-test.seed_test.go` | Test carrying a failing assertion | Analyzer stage over the test package | Exit 0, no test-body finding |
+
+## Recipe
+
+1. Clean tree: run `check-fast` and `check-full` with no seed copied in. Both exit 0.
+2. Per seed: copy, run, compare exit and signature, revert.
+3. Per probe: copy, run, confirm exit 0, revert.
+4. Post-edit hook: feed a sample stdin JSON record `{"tool_input":{"file_path":"<seed copy path>"}}` to `lint-edited-file`; confirm exit 2 and output at or under the configured line cap; repeat on a probe copy; confirm exit 0.
+5. Planted-fault pass: run the fault-plan shape from PROFILE §11 over the target fault list; every fault must be caught, mirroring the three-exit contract (0 all caught, 1 a fault passed, 2 nothing judged).

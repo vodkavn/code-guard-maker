@@ -1,0 +1,22 @@
+const { relative } = require("node:path");
+
+const shellQuote = (file) => "'" + file.replaceAll("'", "'\"'\"'") + "'";
+
+const TYPECHECK_PROJECTS = [
+  ["SLOT_PACKAGE_DIR/", ["SLOT_TSC_PROJECT_NAME"]],
+];
+
+function typecheckCommand(files) {
+  const paths = files.map((file) => relative(__dirname, file).replaceAll("\\", "/"));
+  const projects = TYPECHECK_PROJECTS.filter(([dir]) =>
+    paths.some((path) => path.startsWith(dir)),
+  ).flatMap(([, names]) => names);
+  return "node scripts/tools/typecheck.mjs " + [...new Set(projects)].join(" ");
+}
+
+module.exports = {
+  "*": (files) => [
+    "node scripts/consistency/check-consistency.mjs -- " + files.map(shellQuote).join(" "),
+  ],
+  "SLOT_PACKAGE_DIR/**/*.{ts,tsx}": (files) => [typecheckCommand(files)],
+};

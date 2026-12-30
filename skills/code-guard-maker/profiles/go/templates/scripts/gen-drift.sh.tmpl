@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+SLOT_GENERATE_COMMAND "$tmp"
+
+for dir in "$@"; do
+  if ! diff -r "$dir" "$tmp/$dir" >/dev/null 2>&1; then
+    echo "gen-drift: generated files in $dir differ from a fresh run: run the generate command and commit the result" >&2
+    exit 1
+  fi
+done

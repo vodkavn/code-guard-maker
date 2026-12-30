@@ -1,0 +1,24 @@
+// LAST RESORT companion test (rung 3): test beside the rule, valid pattern closest to invalid.
+import { describe, it } from "node:test";
+import { RuleTester } from "oxlint/plugins-dev";
+import { exampleRule } from "./SLOT_RULE_MODULE.mjs";
+
+RuleTester.describe = describe;
+RuleTester.it = it;
+
+const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
+const compare = { messageId: "compare" };
+
+tester.run("SLOT_RULE_ID", exampleRule, {
+  valid: [
+    "SLOT_CONSTANT_TIME_COMPARE_CALL;",
+    "if (row.secretHash === null) {}",
+    "if (signature === undefined) {}",
+    'if (kind === "signature") {}',
+    "if (row.status === expectedStatus) {}",
+  ],
+  invalid: [
+    { code: "if (signature !== expectedSignature) {}", errors: [compare] },
+    { code: "if (a.hmac === b) {}", errors: [compare] },
+  ],
+});

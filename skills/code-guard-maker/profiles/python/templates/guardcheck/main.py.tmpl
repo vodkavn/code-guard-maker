@@ -1,0 +1,85 @@
+# LAST RESORT entry point (rung 3 of PROFILE.md section 4): custom AST checker CLI.
+# Registry rule: a rule absent from RULES (in rules.py, wired here) does not run.
+# Exit 0 when clean, 1 on findings, 2 on usage or data errors.
+import ast
+import fnmatch
+import json
+import os
+import sys
+
+try:
+    from .rules import RULES
+except ImportError:  # direct script execution inside the package directory
+    from rules import RULES
+
+
+def load_data(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def iter_python_files(targets, exclude_patterns):
+    for target in targets:
+        if os.path.isfile(target):
+            yield target
+            continue
+        for root, dirs, files in os.walk(target):
+            dirs.sort()
+            dirs[:] = [
+                d
+                for d in dirs
+                if not any(
+                    fnmatch.fnmatch(os.path.join(root, d), pattern)
+                    for pattern in exclude_patterns
+                )
+            ]
+            for name in sorted(files):
+                if name.endswith(".py"):
+                    yield os.path.join(root, name)
+
+
+def check_file(path, data):
+    with open(path, encoding="utf-8") as handle:
+        source = handle.read()
+    try:
+        tree = ast.parse(source, filename=path)
+    except SyntaxError as error:
+        return [f"{path}:{error.lineno or 1}: guard/parse: syntax error: {error.msg}"]
+    findings = []
+    for _rule_id, finder in RULES:
+        for finding in finder(tree, source, path, data):
+            findings.append(str(finding))
+    return findings
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    data_path = "scripts/guard-data/boundaries.json"
+    targets = []
+    index = 0
+    while index < len(argv):
+        arg = argv[index]
+        if arg == "--data" and index + 1 < len(argv):
+            data_path = argv[index + 1]
+            index += 2
+            continue
+        targets.append(arg)
+        index += 1
+    if not targets:
+        print("usage: guardcheck [--data boundaries.json] <file-or-dir>...", file=sys.stderr)
+        return 2
+    try:
+        data = load_data(data_path)
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"guardcheck: cannot load {data_path}: {error}", file=sys.stderr)
+        return 2
+    findings = []
+    for path in iter_python_files(targets, data.get("exclude") or []):
+        findings.extend(check_file(path, data))
+    for line in findings:
+        print(line)
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

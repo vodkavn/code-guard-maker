@@ -1,0 +1,40 @@
+{
+  "description": "SLOT_LAYOUT_DESCRIPTION",
+  "goModule": "SLOT_GO_MODULE",
+  "lintedBuildTags": ["SLOT_BUILD_TAG"],
+  "layers": [
+    { "id": "SLOT_LAYER_ID", "path": "SLOT_LAYER_PATH", "mayImport": ["SLOT_ALLOWED_LAYER_ID"] }
+  ],
+  "forbiddenImports": [
+    {
+      "id": "SLOT_FORBIDDEN_IMPORT_ID",
+      "packages": ["SLOT_BANNED_PACKAGE"],
+      "forbiddenIn": ["SLOT_LAYER_PACKAGE_GLOB"],
+      "reason": "SLOT_BANNED_DESC",
+      "enforcedBy": "depguard"
+    }
+  ],
+  "packageSize": {
+    "description": "SLOT_PACKAGESIZE_DESCRIPTION",
+    "maxFiles": "SLOT_MAX_FILES",
+    "maxLines": "SLOT_MAX_LINES",
+    "maxTestFiles": "SLOT_MAX_TEST_FILES",
+    "baseline": [
+      { "path": "SLOT_PACKAGE_PATH", "files": "SLOT_BASELINE_FILES", "lines": "SLOT_BASELINE_LINES", "testFiles": "SLOT_BASELINE_TEST_FILES", "reason": "SLOT_BASELINE_REASON" }
+    ]
+  },
+  "generatedCode": ["SLOT_GENERATED_DIR"],
+  "clockPackage": "SLOT_CLOCK_PACKAGE",
+  "lintExemptions": {
+    "description": "SLOT_EXEMPTIONS_DESCRIPTION",
+    "entries": [
+      { "rule": "SLOT_ANALYZER_NAME", "path": "SLOT_EXEMPT_PATH", "what": "SLOT_EXEMPT_WHAT", "reason": "SLOT_REASON_ONE_SENTENCE", "owner": "SLOT_OWNER", "expiry": "SLOT_REVIEW_DATE" }
+    ]
+  },
+  "functions": {
+    "description": "SLOT_FUNCTIONS_DESCRIPTION",
+    "binaries": {
+      "SLOT_BINARY_NAME": { "mustNotLink": ["SLOT_FORBIDDEN_LINK_PACKAGE"] }
+    }
+  }
+}

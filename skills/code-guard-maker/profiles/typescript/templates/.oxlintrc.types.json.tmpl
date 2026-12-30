@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "off"
+  },
+  "rules": {
+    "typescript/only-throw-error": ["error", { "allow": [{ "from": "file", "name": "SLOT_ALLOWED_THROW_TYPE" }] }],
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-meaningless-void-operator": "error"
+  },
+  "ignorePatterns": ["SLOT_GENERATED_GLOB"]
+}
