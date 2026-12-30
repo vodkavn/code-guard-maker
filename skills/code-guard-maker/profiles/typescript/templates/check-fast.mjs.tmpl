@@ -6,6 +6,7 @@
 // cheap enough for the commit budget and records it (PROFILE.md section 10).
 // Each stage prints its duration and budget verdict; a stage over its budget
 // (per-stage slot, else speedBudgets.commitMs total) fails the commit path.
+// Surface gating is moot on the commit path because both stages are shared/staged-scoped (surface-gated stages live in check-full).
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 

@@ -13,7 +13,7 @@ COVER_FLOORS := tools/coverage-floors.json
 LINT_TAGS := SLOT_BUILD_TAG
 FUNCTIONS := SLOT_FUNCTION_NAME
 
-.PHONY: fmt fmt-check lint lint-erp lint-functions lint-repo gen-drift vuln deadcode test test-scripts judge cover-floors cover-update plant check-test check-fast check-full list-exemptions lint-edited-file
+.PHONY: fmt fmt-check lint lint-erp lint-functions lint-repo gen-drift vuln deadcode test test-scripts cover-floors cover-update plant check-test check-fast check-full list-exemptions lint-edited-file
 
 fmt:
 	$(GOLANGCI) fmt
@@ -91,7 +91,7 @@ floor-entries:
 test-scripts:
 	@scripts/test-scripts.sh
 
-# Hook class: push-full (fault planting, never commit)
+# Hook class: manual (fault planting, never commit; manual procedure, not part of check-full)
 plant:
 	@mkdir -p build/bin && $(GO) build -o build/bin/plant ./tools/plant
 	@build/bin/plant -root . $(FLAGS) $(FAULTS)
