@@ -49,13 +49,20 @@ No clone needed: download the repo archive to a temp directory, run the installe
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/vodkavn/code-guard-maker/master/install-remote.ps1'))) opencode --project <dir>
 ```
 
+The same one-liner on Linux/macOS (needs `curl` or `wget`, and `unzip` or `python3`); arguments after `--` go to `install.sh`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vodkavn/code-guard-maker/master/install-remote.sh | bash -s --            # auto mode
+curl -fsSL https://raw.githubusercontent.com/vodkavn/code-guard-maker/master/install-remote.sh | bash -s -- opencode --global
+```
+
 Full per-harness path table, auto-detect signals, and symlink notes: [`skills/code-guard-maker/README.md`](skills/code-guard-maker/README.md) and [`skills/code-guard-maker/references/harness-compatibility.md`](skills/code-guard-maker/references/harness-compatibility.md).
 
 ## Reviewer disclosures
 
 - The plugin ships skill files only: no MCP servers, no hooks, no network calls in the plugin itself.
 - The skill instructs the agent to generate lint configs, git hooks, entrypoint scripts, and seed fixtures inside the user's own project at build time; nothing outside the skill tree runs automatically.
-- `install.sh` / `install.ps1` only copy the canonical skill tree into harness skills directories (project-local or global) and refuse to clobber a differing existing install without `--force`. The one-line `install-remote.ps1` bootstrap downloads the repo archive from GitHub into a temp directory, runs `install.ps1` there, and deletes the temp directory.
+- `install.sh` / `install.ps1` only copy the canonical skill tree into harness skills directories (project-local or global) and refuse to clobber a differing existing install without `--force`. The one-line `install-remote.ps1` / `install-remote.sh` bootstraps download the repo archive from GitHub into a temp directory, run the installer there, and delete the temp directory.
 - Validation note: `claude plugin validate .` and `--strict` pass (exit 0) with the OpenCode/Claude/Codex adapter symlinks (`.opencode/skills/`, `.claude/skills/`, `.agents/skills/`) present in the plugin root; the validator reports the skill as `code-guard-maker:code-guard-maker`.
 
 License: MIT — see [`LICENSE`](LICENSE).

@@ -39,6 +39,12 @@ Without cloning the repo first: `install-remote.ps1` downloads the repo archive 
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/vodkavn/code-guard-maker/master/install-remote.ps1'))) opencode --global
 ```
 
+Same on Linux/macOS via `install-remote.sh` (arguments after `--` go to `install.sh`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vodkavn/code-guard-maker/master/install-remote.sh | bash -s -- opencode --global
+```
+
 Either script refuses to overwrite a destination directory that differs from the canonical copy when `--force` is missing, and prints the exact destination path. Symlinks in git can break on some Windows checkouts, so copy-based installation is the primary path.
 Per-harness evidence details: see `references/harness-compatibility.md`. The version field lives only in the plugin manifests at the repo root; `SKILL.md` has no version field.
 
