@@ -177,6 +177,7 @@ Required content:
 - `check-full` entrypoint: scope, trigger, exit codes.
 - Git hooks: pre-commit calls `check-fast`, pre-push calls `check-full`.
 - Agent post-edit hook: stdin JSON shape, edited-file lint call, exit 2 on findings, output cap.
+- AI workflow instructions: canonical instruction home (default `AGENTS.md`), per-harness files and forms ([ai-workflow.md](ai-workflow.md)), managed-block marker pair, template path, slot sources (data file + inventory), and the regeneration triggers. The block carries no threshold numbers in prose and preserves all content outside the markers.
 - Hook runner: recorded choice among native hooks, the pre-commit-compatible framework form (runner named; `prek` recommended for new projects), lefthook, or husky+lint-staged. The runner never changes entrypoint names or verdicts.
 - CI: provider question, default none, CI calls `check-full` with the same command. When GitHub is selected: workflow-guard job (actionlint + zizmor class) over `.github/workflows`, every action reference pinned by full commit SHA, Dependabot `github-actions` cooldown configuration. PR annotation (reviewdog class, `added` filter mode) is presentation only when adopted, recorded in the inventory.
 
@@ -206,7 +207,7 @@ Required content:
 
 - Test location rule: test beside rule for custom rules.
 - Runner command for guard tests.
-- Covered mechanisms: custom rules, boundary checker, ratchet update refusal, registry stale check, scanner allowlist config, flag-gated stage skip/enable behaviour.
+- Covered mechanisms: custom rules, boundary checker, ratchet update refusal, registry stale check, scanner allowlist config, flag-gated stage skip/enable behaviour, AI-workflow managed-block regeneration (idempotent, outside-marker content preserved).
 - Test-script guards: the test-smell shapes enforced for the profile's runner(s) (assertion-less, duplicate/focused/disabled titles, tautological assertions, fixed sleeps), which stock plugin covers which shape, and the rung-2/rung-3 compensations for runners stock plugins cannot analyse.
 - Test-cost and query-performance shapes: environment-necessity/isolation audit behaviour, scaling statement-count test pattern, and query fingerprint sweep (capture point per ORM, caller selection, baseline path, shrink-only update rule), each with named partial limits.
 
@@ -294,3 +295,4 @@ Anti-patterns:
 - Every threshold in sections 4, 7, 8 names a data-file key.
 - Section 14 labels every partial enforcement.
 - Flag-gated stages print a SKIP line when disabled and fail with a named cause when enabled but unrunnable; no stage passes silently in either state.
+- AI instruction files for the selected harnesses each carry exactly one managed guard block, regenerated from current data/inventory inputs; no threshold number appears in block prose.

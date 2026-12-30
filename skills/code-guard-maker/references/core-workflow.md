@@ -45,7 +45,7 @@ The target project owner supplies each value. The maker copies no value from an 
 ### Enforcement surface
 
 - CI provider: GitHub, GitLab, another provider, or none. Default: none.
-- Agent harness: OpenCode, Claude Code, Codex, Antigravity, or a combination. Discovery paths per harness live in `harness-compatibility.md`.
+- Agent harness: OpenCode, Claude Code, Codex, Antigravity, or a combination. Discovery paths per harness live in `harness-compatibility.md`. Record the AI instruction files already in the tree (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/`, `.github/muse-instructions.md`, `GEMINI.md`) and the canonical-home choice for the guard block (default `AGENTS.md`); forms per harness live in `ai-workflow.md`.
 - Git hook manager: native hooks directory or a hook tool. When the framework form is chosen for a new project, `prek` is the recommended runner (same config shape as pre-commit; entrypoints unchanged). Record the runner in the plan.
 - Docs surface: does the target carry documentation trees worth a docs-lint stage (typos/markdownlint class)? Recorded as a data-file flag, never a profile-wide mandate.
 - Publishing and monorepo flags (TypeScript targets): does the target publish packages (publint/arethetypeswrong stage) or span multiple packages with version-consistency needs (sherif/syncpack stage)? Recorded as data-file flags.
@@ -78,9 +78,10 @@ Generate in this order. Each step writes files into the target project.
 12. Write entrypoints: `lint-edited-file`, `check-fast`, `check-full`.
 13. Write git hooks through the recorded runner: pre-commit calls `check-fast`, pre-push calls `check-full`. The runner choice (native, framework/`prek`, lefthook, husky+lint-staged) changes only how hooks invoke the entrypoints.
 14. Write the agent post-edit hook: reads stdin JSON, runs `lint-edited-file` on the edited file, exits 2 on findings, caps output lines.
-15. Write CI config when the owner selects a provider. CI calls `check-full`. No provider writes no CI file. When the provider is GitHub, the workflow also carries a workflow-guard job (actionlint + zizmor) over `.github/workflows`, every action reference pinned by full commit SHA, plus the Dependabot `github-actions` cooldown configuration that keeps pins current.
-16. Write the rule inventory doc: one row per rule, columns per the profile contract section 15.
-17. Write seeds and false-positive probes per the profile contract section 12.
+15. Sync the AI workflow: install or refresh the marker-delimited managed guard block in each selected harness's instruction file(s) from the data file and inventory ([ai-workflow.md](ai-workflow.md)); create `AGENTS.md` when absent, preserve all content outside the markers, never overwrite a project's instructions wholesale.
+16. Write CI config when the owner selects a provider. CI calls `check-full`. No provider writes no CI file. When the provider is GitHub, the workflow also carries a workflow-guard job (actionlint + zizmor) over `.github/workflows`, every action reference pinned by full commit SHA, plus the Dependabot `github-actions` cooldown configuration that keeps pins current.
+17. Write the rule inventory doc: one row per rule, columns per the profile contract section 15.
+18. Write seeds and false-positive probes per the profile contract section 12.
 
 Templates come from the selected profile `templates/` directory. A derived profile generates from its own section 3 inventory in the target project, with slot values from the same discover answers.
 Strip the `.tmpl` or `.example` suffix on copy into the target project.
@@ -127,6 +128,7 @@ Run every step. Record command and result per step.
 7. Ratchet checks. Attempt a baseline update with one added entry. The update command refuses. Attempt a coverage floor decrease. The update command refuses.
 8. Missing-tool check. Run one gate with a required tool absent from PATH. The gate fails with a named missing tool. The gate never passes silently.
 9. Speed check. Time the edit-loop, commit path (`check-fast`), and push path (`check-full`) on the clean target tree (cold run, stage-internal timers or `/usr/bin/time -p`). Record per-stage durations next to the `speedBudgets` values. Commit path over budget halts the run until placement or scope changes and the timing passes.
+10. AI-workflow sync check. Re-run the sync from unchanged inputs: every selected harness file carries exactly one marker pair, regeneration produces zero diff, no template placeholder remains in an installed block, and content outside the markers matches the pre-sync file.
 
 A failed step halts the run. Fix the guard or the tree. Re-run the full verify phase.
 
@@ -140,6 +142,7 @@ The target project receives:
 - Entrypoints: `lint-edited-file`, `check-fast`, `check-full`.
 - Git hooks: pre-commit, pre-push.
 - Agent post-edit hook wiring for the selected harness.
+- AI instruction files for the selected harnesses carrying the managed guard block (canonical home `AGENTS.md` unless discover recorded otherwise), regenerated from the data file and inventory.
 - CI config calling `check-full`, when a provider is selected, plus the workflow-guard job and SHA-pinned actions when the provider is GitHub.
 - Secret scanning config (staged and committed-tree stages wired into the entrypoints).
 - Exemption registry with list and stale checks.

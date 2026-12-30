@@ -1,7 +1,7 @@
 # Rule Taxonomy
 
-Nineteen guard classes. Each class: purpose, mechanism options, enforcement point, witness instance paths (TypeScript and Go evidence paths; profile template paths for classes 15–19). The classes double as the derivation checklist for an uncovered stack: map each class to that stack's mechanism or label it not-applicable/deferred with a reason (see [adding-a-language.md](adding-a-language.md)).
-Instance paths name evidence examples in `product` and `product-backend`. Paths are witnesses, not values to copy. Classes 15–19 cite profile template paths because no evidence repo carries those mechanisms yet.
+Twenty guard classes. Each class: purpose, mechanism options, enforcement point, witness instance paths (TypeScript and Go evidence paths; profile template paths for classes 15–20). The classes double as the derivation checklist for an uncovered stack: map each class to that stack's mechanism or label it not-applicable/deferred with a reason (see [adding-a-language.md](adding-a-language.md)).
+Instance paths name evidence examples in `product` and `product-backend`. Paths are witnesses, not values to copy. Classes 15–20 cite profile template paths because no evidence repo carries those mechanisms yet.
 
 ## 1. Formatter gate
 
@@ -156,3 +156,12 @@ Instance paths name evidence examples in `product` and `product-backend`. Paths 
 - Enforced at: `check-full` (audit stage and the target's own db-tier tests).
 - TS instance: `skills/code-guard-maker/profiles/typescript/templates/scripts/performance/check-query-patterns.mjs.tmpl`.
 - Go instance: `skills/code-guard-maker/profiles/go/templates/repogate/gates/queryloop.go.tmpl`.
+
+## 20. Agent-facing workflow instructions
+
+- Purpose: agents working in the target project know the guard standards before their first edit — entrypoints, layer data, bans, and the commit/push loops — instead of learning them from a failed commit and looping through fix rounds.
+- Mechanism options: a managed block (marker-delimited, regenerable) in the target's agent instruction files (`AGENTS.md` canonical; per-harness adapters for Claude Code, Cursor, Copilot per [ai-workflow.md](ai-workflow.md)), generated from the single-source data file and the rule inventory; no threshold numbers in prose. The post-edit hook stays the reactive safety net (class 12); this class is the proactive layer.
+- Enforced at: maker sync during generate/verify (idempotent regeneration, marker presence, content outside markers preserved); the gates themselves remain the verdict.
+- TS instance: `skills/code-guard-maker/profiles/typescript/templates/ai/AGENTS.md.tmpl`.
+- Go instance: `skills/code-guard-maker/profiles/go/templates/ai/AGENTS.md.tmpl`.
+- Python instance: `skills/code-guard-maker/profiles/python/templates/ai/AGENTS.md.tmpl`.

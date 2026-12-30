@@ -60,6 +60,7 @@ Replace `<Language>` with the language name. Keep every heading in order.
 
 *Name `lint-edited-file`, `check-fast`, and `check-full` entrypoints with scope and exit codes.*
 *Name git hooks, agent post-edit hook stdin JSON shape with exit 2 and output cap, and CI behaviour.*
+*Name the AI-workflow sync: canonical instruction home (default `AGENTS.md`), per-harness files, managed-block markers, template path, and idempotent regeneration from the data file and inventory (references/ai-workflow.md).*
 *Name the hook runner choice (entrypoints never change), the GitHub workflow-guard job with full-SHA action pins when GitHub is selected, and any PR-annotation presentation layer as non-verdict.*
 
 ## 11. Self-tests of guards

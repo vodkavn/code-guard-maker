@@ -17,6 +17,7 @@ Profiles carry language-specific content. Core files stay language-neutral.
 - An existing project needs a guard system built to the profile contract.
 - A language profile in [profiles/registry.md](profiles/registry.md) needs filling or extending.
 - The target language or framework has no registry profile and needs a guard system derived at build time.
+- An existing project's AI/agent instructions need the guard standards synced in, so agents generate gate-passing code the first time instead of failing at commit.
 
 ## When not to use
 
@@ -50,7 +51,8 @@ Follow [references/core-workflow.md](references/core-workflow.md) in order.
 2. Select a profile. Read [profiles/registry.md](profiles/registry.md). Match detection signals against the target project. No matching row: derive a target-local profile (see [Deriving a profile](#deriving-a-profile-for-an-uncovered-stack)) — never a stop for that reason alone.
 3. Generate. Copy profile templates. Fill domain slots with values from the target project owner.
 4. Wire. Install the three entrypoints, git hooks, and the agent post-edit hook.
-5. Seed-verify. Run the verification steps in the core workflow. Record results against [profiles/_template/seeds/README.md](profiles/_template/seeds/README.md) format.
+5. Sync AI workflow. Install or refresh the managed guard block in the target's agent instruction files from the data file and rule inventory ([references/ai-workflow.md](references/ai-workflow.md)), preserving all content outside the markers.
+6. Seed-verify. Run the verification steps in the core workflow. Record results against [profiles/_template/seeds/README.md](profiles/_template/seeds/README.md) format.
 
 Reference map:
 
@@ -61,6 +63,7 @@ Reference map:
 - [references/exemptions-and-ratchets.md](references/exemptions-and-ratchets.md) — exemption registry and ratchet rules.
 - [references/adding-a-language.md](references/adding-a-language.md) — build-time derivation for uncovered stacks; maintainer promotion of a proven profile.
 - [references/harness-compatibility.md](references/harness-compatibility.md) — per-harness skill discovery paths and install evidence.
+- [references/ai-workflow.md](references/ai-workflow.md) — managed guard block for the target project's agent instruction files; merge rules and regeneration triggers.
 - [profiles/registry.md](profiles/registry.md) — profile selection table.
 - [profiles/_template/PROFILE.md](profiles/_template/PROFILE.md) — profile skeleton.
 

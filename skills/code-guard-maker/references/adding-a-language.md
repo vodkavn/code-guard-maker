@@ -77,6 +77,7 @@ Core files do not change when adding a language:
 - `references/classification.md`
 - `references/exemptions-and-ratchets.md`
 - `references/adding-a-language.md`
+- `references/ai-workflow.md`
 
 A language need that appears to require a core change is a contract defect.
 Stop. Report the defect with the language, the section, and the missing mechanism.

@@ -1,0 +1,35 @@
+<!-- guard-lint:managed:start (regenerate from the data file; do not hand-edit) -->
+## Guard lint (generated section)
+
+This project enforces guard lint. Before changing code, read:
+
+- Data file: `SLOT_AI_DATA_FILE` — layers, thresholds, baselines, coverage floors, budgets. Single source: never copy its numbers into code, config, comments, or docs.
+- Rule inventory: `SLOT_AI_INVENTORY_PATH` — every rule, its entrypoint, and its honest status.
+
+Layout in this project: SLOT_AI_LAYER_SUMMARY
+Forbidden shapes to avoid: SLOT_AI_FORBIDDEN_SUMMARY
+
+Edit loop — run after every file change (the post-edit hook runs the same command when registered, and exits 2 on findings):
+
+```bash
+scripts/lint-edited-file.sh <edited-files...>
+```
+
+Commit/push loop — iterate until both exit 0; a red gate is a stop, not a suggestion:
+
+```bash
+make check-fast    # before committing
+make check-full    # before pushing
+```
+
+Tests: `SLOT_AI_TEST_COMMAND`
+
+Hard bans:
+
+- No suppression/disable comments in generated code. The only escape is an exemption-registry entry with reason, owner, and expiry.
+- No threshold pinned outside `SLOT_AI_DATA_FILE`; baselines shrink only through their update commands.
+- Generated files are regenerated with their recorded command, never hand-edited.
+- A missing tool or unavailable source fails loudly; a printed SKIP line from a flag-gated stage is the only sanctioned skip.
+
+Changing the guards: edit the data file/configs, re-run the AI-workflow sync so this block regenerates, then seed-verify. Domain values are owner-supplied slots; never copy values from example projects.
+<!-- guard-lint:managed:end -->
