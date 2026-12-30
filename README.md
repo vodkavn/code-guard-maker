@@ -1,5 +1,7 @@
 # code-guard-maker
 
+[![Listed on Claude Code Marketplace](https://www.claudemarketplace.net/badge/listed.svg)](https://www.claudemarketplace.net/skills/code-guard-maker)
+
 A skill that builds a complete guard-lint system for a new project: discover the project, generate pinned lint configs, custom rules, entrypoints and hooks, then seed-verify every guard on a clean tree and on planted violations. The design puts stock tooling first (built-in lint rules and declarative config) and custom AST rules last, only for named gaps stock tooling cannot express. One skill, three language profiles:
 
 | Profile | Stack | What it wires |
