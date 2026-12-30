@@ -3,7 +3,8 @@
 #
 # Downloads the repo archive from GitHub into a temporary directory, runs
 # install.sh from there with any forwarded arguments, then removes the
-# temporary directory. Nothing is left behind except the installed skill.
+# temporary directory on every exit path (success, failure, interrupt).
+# Nothing is left behind except the installed skill.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/vodkavn/code-guard-maker/master/install-remote.sh | bash -s --
@@ -22,7 +23,15 @@ set -eu
 archive_url=${CODE_GUARD_MAKER_ARCHIVE_URL:-https://github.com/vodkavn/code-guard-maker/archive/refs/heads/master.zip}
 
 work_dir=$(mktemp -d)
-trap 'rm -rf "$work_dir"' EXIT INT TERM
+# Downloaded archive and extraction live only in $work_dir; remove it on every
+# exit path (success, failure, interrupt), never just on the happy path.
+cleanup() {
+	rm -rf "$work_dir"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 zip_path="$work_dir/code-guard-maker.zip"
 if [ -f "$archive_url" ]; then

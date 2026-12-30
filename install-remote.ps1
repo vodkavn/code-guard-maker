@@ -5,7 +5,8 @@ Install the code-guard-maker skill without cloning this repo first (Windows).
 .DESCRIPTION
 Downloads the repo archive from GitHub into a temporary directory, runs
 install.ps1 from there with any forwarded arguments, then removes the
-temporary directory. Nothing is left behind except the installed skill.
+temporary directory on every exit path (success, failure, interrupt; the
+finally block below). Nothing is left behind except the installed skill.
 
 All arguments after the script name are forwarded to install.ps1, e.g.
 `opencode`, `--global`, `--project <dir>`, `--force`, `--dry-run`.
