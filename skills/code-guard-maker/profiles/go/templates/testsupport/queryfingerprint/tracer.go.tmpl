@@ -1,0 +1,31 @@
+// pgx capture adapter for the query fingerprint scan (PROFILE.md section 11).
+// Wire Tracer into the test pool config (pgxpool ParseConfig ConnConfig.Tracer)
+// from the target's db-test setup; it records into the shared Recorder, which
+// the test reads after the scenario under test. Transaction-control
+// statements (BEGIN/COMMIT/SAVEPOINT) are recorded too; filter them in
+// NormalizeFingerprint callers or the baseline allowlist if they noise the
+// report — the evidence stacks count data statements only.
+// Copy beside fingerprint.go in the target project, strip .tmpl.
+package queryfingerprint
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Tracer adapts a Recorder to pgx's QueryTracer interface.
+type Tracer struct {
+	Recorder *Recorder
+}
+
+func (t *Tracer) TraceQueryStart(_ context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if t.Recorder != nil {
+		t.Recorder.AddFromStack(data.SQL)
+	}
+	return context.Background()
+}
+
+func (t *Tracer) TraceQueryEnd(_ context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) error {
+	return nil
+}

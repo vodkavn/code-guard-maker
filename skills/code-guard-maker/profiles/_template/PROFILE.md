@@ -64,6 +64,7 @@ Replace `<Language>` with the language name. Keep every heading in order.
 
 *Name test location rule (test beside rule) and runner command.*
 *List covered mechanisms: custom rules, boundary checker, ratchet refusal, registry stale check.*
+*Name test-smell shapes per runner, the DOM/environment-cost audit where an expensive test environment exists, and the query-performance pattern (scaling statement-count tests and/or fingerprint sweep with capture point, caller selection, and shrink-only baseline).*
 
 ## 12. Seed verification recipe
 

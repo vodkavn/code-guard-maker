@@ -1,0 +1,6 @@
+[
+  {"sql": "SELECT * FROM legs WHERE chair_id = 1", "caller": "src/views/chairs.ts:9"},
+  {"sql": "SELECT * FROM legs WHERE chair_id = 2", "caller": "src/views/chairs.ts:9"},
+  {"sql": "SELECT * FROM legs WHERE chair_id = 3", "caller": "src/views/chairs.ts:9"},
+  {"sql": "SELECT * FROM legs WHERE chair_id = 4", "caller": "src/other.ts:9"}
+]

@@ -1,0 +1,66 @@
+# Beside-rule tests for query_fingerprint.py (PROFILE.md section 11).
+# Runner: python3 scripts/test-quality/test_query_fingerprint.py
+import unittest
+
+try:
+    from .query_fingerprint import (
+        evaluate,
+        group_fingerprints,
+        normalize_fingerprint,
+        shrink_baseline,
+    )
+except ImportError:  # direct script execution inside the directory
+    from query_fingerprint import (
+        evaluate,
+        group_fingerprints,
+        normalize_fingerprint,
+        shrink_baseline,
+    )
+
+
+class NormalizeTest(unittest.TestCase):
+    def test_in_list_lengths_collapse(self):
+        short = normalize_fingerprint("SELECT * FROM orders WHERE id IN (1, 2)")
+        long = normalize_fingerprint("SELECT * FROM orders WHERE id IN (1, 2, 3, 4)")
+        self.assertEqual(short, long)
+
+    def test_literals_and_params_collapse(self):
+        a = normalize_fingerprint("SELECT * FROM orders WHERE id = 41 AND note = 'x'")
+        b = normalize_fingerprint("SELECT * FROM orders WHERE id = $1 AND note = :note")
+        self.assertEqual(a, b)
+
+
+class GroupTest(unittest.TestCase):
+    def test_same_caller_same_shape_groups(self):
+        records = [
+            {"sql": "SELECT * FROM legs WHERE chair_id = 1", "caller": "app/view.py:9"},
+            {"sql": "SELECT * FROM legs WHERE chair_id = 2", "caller": "app/view.py:9"},
+            {"sql": "SELECT * FROM legs WHERE chair_id = 3", "caller": "app/other.py:9"},
+        ]
+        groups = group_fingerprints(records, min_n=2)
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0]["count"], 2)
+
+    def test_baseline_absent_and_growth_are_findings(self):
+        records = [
+            {"sql": "SELECT * FROM legs WHERE chair_id = 1", "caller": "app/view.py:9"},
+            {"sql": "SELECT * FROM legs WHERE chair_id = 2", "caller": "app/view.py:9"},
+        ]
+        self.assertEqual(len(evaluate(records, {})), 1)
+        key = group_fingerprints(records)[0]["key"]
+        self.assertEqual(len(evaluate(records, {key: 3})), 0)
+        self.assertEqual(len(evaluate(records, {key: 1})), 1)
+
+    def test_shrink_baseline_refuses_new_keys(self):
+        records = [
+            {"sql": "SELECT * FROM legs WHERE chair_id = 1", "caller": "app/view.py:9"},
+            {"sql": "SELECT * FROM legs WHERE chair_id = 2", "caller": "app/view.py:9"},
+        ]
+        groups = group_fingerprints(records)
+        next_baseline, refused = shrink_baseline({}, groups)
+        self.assertEqual(len(refused), 1)
+        self.assertEqual(next_baseline, {})
+
+
+if __name__ == "__main__":
+    unittest.main()

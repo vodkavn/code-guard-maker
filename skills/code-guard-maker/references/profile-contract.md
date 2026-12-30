@@ -208,7 +208,7 @@ Required content:
 - Runner command for guard tests.
 - Covered mechanisms: custom rules, boundary checker, ratchet update refusal, registry stale check, scanner allowlist config, flag-gated stage skip/enable behaviour.
 - Test-script guards: the test-smell shapes enforced for the profile's runner(s) (assertion-less, duplicate/focused/disabled titles, tautological assertions, fixed sleeps), which stock plugin covers which shape, and the rung-2/rung-3 compensations for runners stock plugins cannot analyse.
-- Test-cost and query-performance shapes: environment-necessity/isolation audit behaviour and scaling statement-count test pattern, with their named partial limits.
+- Test-cost and query-performance shapes: environment-necessity/isolation audit behaviour, scaling statement-count test pattern, and query fingerprint sweep (capture point per ORM, caller selection, baseline path, shrink-only update rule), each with named partial limits.
 
 Evidence: test file paths per mechanism, runner command.
 

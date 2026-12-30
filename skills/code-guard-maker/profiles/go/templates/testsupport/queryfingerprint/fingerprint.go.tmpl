@@ -1,0 +1,203 @@
+// Query fingerprint scan (PROFILE.md sections 7 and 11): runtime N+1 tripwire.
+// Records are {SQL, Caller} captured during db-tier tests (see tracer.go for
+// the pgx adapter). Records group by (caller, fingerprint) where the
+// fingerprint is SQL with literals, numbers, bind placeholders and IN-list
+// lengths normalised away (regex normalisation, not a SQL parse — see
+// PROFILE.md section 14). A group at or over the minimum count whose baseline
+// budget is absent or exceeded is a finding. The baseline only shrinks:
+// ShrinkBaseline refuses new fingerprints and refuses growth, mirroring the
+// section 8 discipline.
+// Copy to testsupport/queryfingerprint/ in the target project, strip .tmpl.
+package queryfingerprint
+
+import (
+	"fmt"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+)
+
+const KeySep = " :: "
+
+type Record struct {
+	SQL    string
+	Caller string
+}
+
+type Group struct {
+	Key         string
+	Caller      string
+	Fingerprint string
+	Count       int
+}
+
+type Finding struct {
+	Group
+	BaselineMax int
+	HasBaseline bool
+}
+
+var (
+	stringLiteral = regexp.MustCompile(`'(?:[^']|'')*'`)
+	bindParam     = regexp.MustCompile(`\$\d+`)
+	numberLiteral = regexp.MustCompile(`\b\d+(?:\.\d+)?\b`)
+	inList        = regexp.MustCompile(`(?i)\bin\s*\((?:\s*(?:\?|\$\d+)\s*,?)+\)`)
+	whitespace    = regexp.MustCompile(`\s+`)
+)
+
+func NormalizeFingerprint(sql string) string {
+	text := stringLiteral.ReplaceAllString(sql, "?")
+	text = bindParam.ReplaceAllString(text, "?")
+	text = numberLiteral.ReplaceAllString(text, "?")
+	text = inList.ReplaceAllString(text, "IN (?)")
+	text = whitespace.ReplaceAllString(text, " ")
+	text = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(text), ";"))
+	return strings.ToLower(text)
+}
+
+func FingerprintKey(caller, fingerprint string) string {
+	return caller + KeySep + fingerprint
+}
+
+func GroupByFingerprint(records []Record, minN int) []Group {
+	groups := map[string]*Group{}
+	for _, record := range records {
+		fingerprint := NormalizeFingerprint(record.SQL)
+		key := FingerprintKey(record.Caller, fingerprint)
+		group, ok := groups[key]
+		if !ok {
+			group = &Group{Key: key, Caller: record.Caller, Fingerprint: fingerprint}
+			groups[key] = group
+		}
+		group.Count++
+	}
+	out := make([]Group, 0, len(groups))
+	for _, group := range groups {
+		if group.Count >= minN {
+			out = append(out, *group)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+func Evaluate(groups []Group, baseline map[string]int, allowlist []string) []Finding {
+	var findings []Finding
+	for _, group := range groups {
+		allowed := false
+		for _, glob := range allowlist {
+			if glob != "" && strings.Contains(group.Caller, strings.ReplaceAll(glob, "**", "")) {
+				allowed = true
+				break
+			}
+		}
+		if allowed {
+			continue
+		}
+		max, ok := baseline[group.Key]
+		if !ok || group.Count > max {
+			findings = append(findings, Finding{Group: group, BaselineMax: max, HasBaseline: ok})
+		}
+	}
+	return findings
+}
+
+// ShrinkBaseline returns the next baseline (existing keys only, counts only
+// downward, zero entries dropped) plus the sorted new keys it refused to add.
+func ShrinkBaseline(baseline map[string]int, groups []Group) (map[string]int, []string) {
+	current := map[string]int{}
+	for _, group := range groups {
+		current[group.Key] = group.Count
+	}
+	var refused []string
+	for key := range current {
+		if _, ok := baseline[key]; !ok {
+			refused = append(refused, key)
+		}
+	}
+	sort.Strings(refused)
+	next := map[string]int{}
+	for key, allowance := range baseline {
+		count, present := current[key]
+		if !present {
+			continue
+		}
+		shrunk := allowance
+		if count < shrunk {
+			shrunk = count
+		}
+		if shrunk > 0 {
+			next[key] = shrunk
+		}
+	}
+	return next, refused
+}
+
+// FirstAppFrame returns "file:line" for the first frame whose location
+// contains none of the skip substrings and is not inside this package.
+func FirstAppFrame(frames []runtime.Frame, skipSubstrings []string) string {
+	for _, frame := range frames {
+		location := fmt.Sprintf("%s:%d", frame.File, frame.Line)
+		if strings.Contains(location, "queryfingerprint") {
+			continue
+		}
+		skipped := false
+		for _, skip := range skipSubstrings {
+			if skip != "" && strings.Contains(location, skip) {
+				skipped = true
+				break
+			}
+		}
+		if !skipped {
+			return location
+		}
+	}
+	return "unknown:0"
+}
+
+// Recorder collects records during one scan window (a test or request).
+// Safe for concurrent queries; call Reset between windows.
+type Recorder struct {
+	mu      sync.Mutex
+	records []Record
+	// Skip lists location substrings filtered out of caller selection
+	// (ORM-internal frames); the target tunes it per stack.
+	Skip []string
+}
+
+func (r *Recorder) Add(sql, caller string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.records = append(r.records, Record{SQL: sql, Caller: caller})
+}
+
+func (r *Recorder) AddFromStack(sql string) {
+	pcs := make([]uintptr, 32)
+	n := runtime.Callers(3, pcs)
+	frames := runtime.CallersFrames(pcs[:n])
+	var collected []runtime.Frame
+	for {
+		frame, more := frames.Next()
+		collected = append(collected, frame)
+		if !more {
+			break
+		}
+	}
+	r.Add(sql, FirstAppFrame(collected, r.Skip))
+}
+
+func (r *Recorder) Records() []Record {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Record, len(r.records))
+	copy(out, r.records)
+	return out
+}
+
+func (r *Recorder) Reset() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.records = nil
+}

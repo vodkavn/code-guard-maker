@@ -9,7 +9,7 @@
       "name": "code-guard-maker",
       "source": "./",
       "description": "Builds a complete guard-lint system for a new project (discover, generate, seed-verify), extensible per language through profiles for TypeScript, Go, and Python.",
-      "version": "0.3.0"
+      "version": "0.4.0"
     }
   ]
 }

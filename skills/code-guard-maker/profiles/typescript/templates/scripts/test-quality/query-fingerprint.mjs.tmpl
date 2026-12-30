@@ -1,0 +1,142 @@
+// Surface: shared
+// Query fingerprint scan (PROFILE.md sections 7 and 11): runtime N+1 tripwire.
+// Records are {sql, caller} captured during integration tests (see
+// attachPrismaCapture). Records group by (caller, fingerprint) where the
+// fingerprint is SQL with literals, numbers, bind placeholders and IN-list
+// lengths normalised away (regex normalisation, not a SQL parse — see
+// PROFILE.md section 14). A group at or over the minimum count whose baseline
+// budget is absent or exceeded is a finding. The baseline only shrinks:
+// --update-baseline refuses new fingerprints and refuses growth.
+// CLI: node scripts/test-quality/query-fingerprint.mjs --records <records.json>
+//      --baseline <query-fingerprints.json> [--min-n N] [--update-baseline]
+import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+export const KEY_SEP = " :: ";
+
+export function normalizeFingerprint(sql) {
+  return String(sql)
+    .replace(/'(?:[^']|'')*'/g, "?")
+    .replace(/\$\d+/g, "?")
+    .replace(/\b\d+(?:\.\d+)?\b/g, "?")
+    .replace(/\bin\s*\((?:\s*(?:\?|,)\s*)+\)/gi, "IN (?)")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/;$/, "")
+    .trim()
+    .toLowerCase();
+}
+
+export function fingerprintKey(caller, fingerprint) {
+  return caller + KEY_SEP + fingerprint;
+}
+
+export function groupFingerprints(records, minN = 2) {
+  const groups = new Map();
+  for (const record of records) {
+    const caller = record.caller ?? "";
+    const fingerprint = normalizeFingerprint(record.sql ?? "");
+    const key = fingerprintKey(caller, fingerprint);
+    const group = groups.get(key) ?? { key, caller, fingerprint, count: 0 };
+    group.count += 1;
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .filter((group) => group.count >= minN)
+    .sort((a, b) => a.key.localeCompare(b.key));
+}
+
+export function evaluateFingerprints(records, { baseline = {}, allowlist = [], minN = 2 } = {}) {
+  const findings = [];
+  for (const group of groupFingerprints(records, minN)) {
+    if (allowlist.some((glob) => glob && group.caller.includes(glob.replaceAll("**", "")))) continue;
+    const allowance = baseline[group.key];
+    if (allowance === undefined || group.count > allowance) {
+      findings.push({ ...group, baselineMax: allowance ?? null });
+    }
+  }
+  return findings;
+}
+
+export function shrinkBaseline(baseline, groups) {
+  const current = new Map(groups.map((group) => [group.key, group.count]));
+  const refused = [...current.keys()].filter((key) => !(key in baseline)).sort();
+  const next = {};
+  for (const [key, allowance] of Object.entries(baseline)) {
+    const shrunk = Math.min(allowance, current.get(key) ?? 0);
+    if (shrunk > 0) next[key] = shrunk;
+  }
+  return { baseline: next, refused };
+}
+
+export function callerFromStack(stack, patternSource) {
+  const pattern = patternSource ? new RegExp(patternSource) : null;
+  for (const line of String(stack).split("\n")) {
+    if (!pattern || pattern.test(line)) {
+      const match = line.match(/at\s+(?:.*?\()?(.*?:\d+:\d+)\)?\s*$/);
+      if (match) return match[1];
+    }
+  }
+  return "unknown:0";
+}
+
+// Capture helper for Prisma-backed test wiring: records every query event
+// with its first application caller. Wire it from the target's test setup;
+// persist sink records to the --records JSON file at teardown.
+export function attachPrismaCapture(client, sink, { callerPattern } = {}) {
+  if (typeof client?.$on !== "function") {
+    throw new Error("attachPrismaCapture: client exposes no $on query event (Prisma client expected)");
+  }
+  client.$on("query", (event) => {
+    sink.push({
+      sql: event.query,
+      caller: callerFromStack(new Error().stack ?? "", callerPattern),
+    });
+  });
+}
+
+function main(argv) {
+  const args = new Map();
+  for (let i = 0; i < argv.length; i += 2) args.set(argv[i], argv[i + 1]);
+  const recordsPath = args.get("--records");
+  const baselinePath = args.get("--baseline");
+  if (!recordsPath || !baselinePath) {
+    console.error("query-fingerprint: --records and --baseline are required");
+    process.exit(2);
+  }
+  const minN = Number(args.get("--min-n") ?? 2);
+  const records = JSON.parse(readFileSync(recordsPath, "utf8"));
+  const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
+  const groups = groupFingerprints(records, minN);
+
+  if (argv.includes("--update-baseline")) {
+    const { baseline: next, refused } = shrinkBaseline(baseline, groups);
+    if (refused.length > 0) {
+      for (const key of refused) {
+        console.log(`query-fingerprint: refusing new fingerprint in baseline update: ${key}`);
+      }
+      process.exit(2);
+    }
+    const sorted = Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b)));
+    writeFileSync(baselinePath, `${JSON.stringify(sorted, null, 2)}\n`);
+    console.log("query-fingerprint: baseline shrunk");
+    process.exit(0);
+  }
+
+  const findings = evaluateFingerprints(records, { baseline, minN });
+  for (const finding of findings) {
+    const budget = finding.baselineMax === null ? "no baseline entry" : `baseline max ${finding.baselineMax}`;
+    console.log(
+      `${finding.caller}:1: perf/query-fingerprint: same query shape ran ${finding.count} times from this caller (${budget}): ${finding.fingerprint.slice(0, 120)}: batch the read for the whole collection instead of querying per row`,
+    );
+  }
+  if (findings.length > 0) {
+    console.error(`query-fingerprint: ${findings.length} finding(s)`);
+    process.exit(1);
+  }
+  console.log("query-fingerprint: ok");
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2));
+}

@@ -1,0 +1,69 @@
+// Beside-rule tests for fingerprint.go (PROFILE.md section 11).
+// Runner: go test ./testsupport/queryfingerprint/...
+package queryfingerprint
+
+import (
+	"runtime"
+	"testing"
+)
+
+func TestNormalizeCollapsesInListsAndLiterals(t *testing.T) {
+	t.Parallel()
+	short := NormalizeFingerprint("SELECT * FROM legs WHERE chair_id IN (1, 2)")
+	long := NormalizeFingerprint("SELECT * FROM legs WHERE chair_id IN (1, 2, 3, 4)")
+	if short != long {
+		t.Fatalf("IN lists did not collapse: %q vs %q", short, long)
+	}
+	a := NormalizeFingerprint("SELECT * FROM legs WHERE id = 41 AND note = 'x'")
+	b := NormalizeFingerprint("SELECT * FROM legs WHERE id = $1 AND note = ?")
+	if a != b {
+		t.Fatalf("literals did not collapse: %q vs %q", a, b)
+	}
+}
+
+func seedRecords() []Record {
+	return []Record{
+		{SQL: "SELECT * FROM legs WHERE chair_id = 1", Caller: "app/view.go:9"},
+		{SQL: "SELECT * FROM legs WHERE chair_id = 2", Caller: "app/view.go:9"},
+		{SQL: "SELECT * FROM legs WHERE chair_id = 3", Caller: "app/other.go:9"},
+	}
+}
+
+func TestGroupAndEvaluate(t *testing.T) {
+	t.Parallel()
+	groups := GroupByFingerprint(seedRecords(), 2)
+	if len(groups) != 1 || groups[0].Count != 2 {
+		t.Fatalf("groups = %+v, want one group of 2", groups)
+	}
+	if got := Evaluate(groups, nil, nil); len(got) != 1 {
+		t.Fatalf("absent baseline: findings = %d, want 1", len(got))
+	}
+	baseline := map[string]int{groups[0].Key: 3}
+	if got := Evaluate(groups, baseline, nil); len(got) != 0 {
+		t.Fatalf("within budget: findings = %d, want 0", len(got))
+	}
+	baseline[groups[0].Key] = 1
+	if got := Evaluate(groups, baseline, nil); len(got) != 1 {
+		t.Fatalf("growth over baseline: findings = %d, want 1", len(got))
+	}
+}
+
+func TestShrinkBaselineRefusesNewKeys(t *testing.T) {
+	t.Parallel()
+	groups := GroupByFingerprint(seedRecords(), 2)
+	next, refused := ShrinkBaseline(nil, groups)
+	if len(refused) != 1 || len(next) != 0 {
+		t.Fatalf("next = %v refused = %v, want empty next and one refused key", next, refused)
+	}
+}
+
+func TestFirstAppFrameSkipsInternalFrames(t *testing.T) {
+	t.Parallel()
+	frames := []runtime.Frame{
+		{File: "/app/pgxpool/conn.go", Line: 10},
+		{File: "/app/src/view.go", Line: 9},
+	}
+	if got := FirstAppFrame(frames, []string{"pgxpool"}); got != "/app/src/view.go:9" {
+		t.Fatalf("caller = %q, want /app/src/view.go:9", got)
+	}
+}

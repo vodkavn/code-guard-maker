@@ -1,0 +1,175 @@
+"""Query fingerprint scan (PROFILE.md sections 7 and 11): runtime N+1 tripwire.
+
+Records come from the capture helpers below (SQLAlchemy event or Django's
+CaptureQueriesContext) wired into the target's own integration tests. Each
+record is {"sql": ..., "caller": "path/file.py:line"}. Records are grouped by
+(caller, fingerprint) where the fingerprint is the SQL with literals, numbers
+and IN-list lengths normalised away (the Prosopite idea, implemented over
+regex instead of a SQL parser — see PROFILE.md section 14 for the limits).
+A group at or over the minimum count whose baseline budget is absent or
+exceeded is a finding. The baseline only shrinks: --update-baseline refuses
+new fingerprints and refuses growth, mirroring the section 8 discipline.
+
+CLI: python3 scripts/test-quality/query_fingerprint.py --records <records.json>
+     --baseline <query-fingerprints.json> [--min-n N] [--update-baseline]
+Copy to scripts/test-quality/query_fingerprint.py in the target, strip .tmpl.
+"""
+import argparse
+import json
+import re
+import sys
+import traceback
+
+KEY_SEP = " :: "
+
+_STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
+_NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
+_PARAMS = re.compile(r"\$\d+|%s|:\w+")
+_IN_LIST = re.compile(r"\bin\s*\((?:\s*(?:\?|%s|\$\d+)\s*,?)+\)", re.IGNORECASE)
+_WHITESPACE = re.compile(r"\s+")
+
+
+def normalize_fingerprint(sql: str) -> str:
+    text = _STRING_LITERAL.sub("?", sql)
+    text = _PARAMS.sub("?", text)
+    text = _NUMBER.sub("?", text)
+    text = _IN_LIST.sub("IN (?)", text)
+    text = _WHITESPACE.sub(" ", text).strip().rstrip(";").strip()
+    return text.lower()
+
+
+def fingerprint_key(caller: str, fingerprint: str) -> str:
+    return caller + KEY_SEP + fingerprint
+
+
+def group_fingerprints(records, min_n: int = 2):
+    groups = {}
+    for record in records:
+        caller = record.get("caller", "")
+        fingerprint = normalize_fingerprint(record.get("sql", ""))
+        key = fingerprint_key(caller, fingerprint)
+        group = groups.setdefault(
+            key, {"key": key, "caller": caller, "fingerprint": fingerprint, "count": 0}
+        )
+        group["count"] += 1
+    return sorted(
+        (g for g in groups.values() if g["count"] >= min_n),
+        key=lambda g: (g["caller"], g["fingerprint"]),
+    )
+
+
+def evaluate(records, baseline: dict, allowlist=(), min_n: int = 2):
+    findings = []
+    for group in group_fingerprints(records, min_n):
+        if any(glob and glob.replace("**", "") in group["caller"] for glob in allowlist):
+            continue
+        allowance = baseline.get(group["key"])
+        if allowance is None or group["count"] > allowance:
+            findings.append({**group, "baseline_max": allowance})
+    return findings
+
+
+def shrink_baseline(baseline: dict, groups):
+    """Return (next_baseline, refused_keys). Only existing keys, only downward."""
+    current = {g["key"]: g["count"] for g in groups}
+    refused = sorted(key for key in current if key not in baseline)
+    next_baseline = {}
+    for key, allowance in baseline.items():
+        shrunk = min(allowance, current.get(key, 0))
+        if shrunk > 0:
+            next_baseline[key] = shrunk
+    return next_baseline, refused
+
+
+def first_app_caller(skip_substrings=()):
+    """First stack frame outside the ORM and this helper package, as path:line."""
+    for frame in traceback.extract_stack()[:-1]:
+        location = f"{frame.filename}:{frame.lineno}"
+        if any(skip in location for skip in skip_substrings):
+            continue
+        if "query_fingerprint" in location or "sqlalchemy" in location or "django/db" in location:
+            continue
+        return location
+    return "unknown:0"
+
+
+def attach_sqlalchemy_recorder(engine, sink: list, skip_substrings=()):
+    """Record every statement on an engine into sink (test-session wiring)."""
+    from sqlalchemy import event
+
+    def _record(conn, cursor, statement, parameters, context, executemany):
+        sink.append({"sql": statement, "caller": first_app_caller(skip_substrings)})
+
+    event.listen(engine, "before_cursor_execute", _record)
+    return _record
+
+
+class django_query_recorder:
+    """Capture Django queries as fingerprint records (test-session wiring)."""
+
+    def __init__(self, sink: list, skip_substrings=()):
+        self.sink = sink
+        self.skip_substrings = skip_substrings
+        self._capture = None
+
+    def __enter__(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self._capture = CaptureQueriesContext(connection)
+        self._capture.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        self._capture.__exit__(*exc)
+        for query in self._capture.captured_queries:
+            self.sink.append(
+                {"sql": query["sql"], "caller": first_app_caller(self.skip_substrings)}
+            )
+        return False
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Query fingerprint scan against a shrink-only baseline")
+    parser.add_argument("--records", required=True, help="JSON list of {sql, caller} records")
+    parser.add_argument("--baseline", required=True, help="baseline JSON object {key: maxCount}")
+    parser.add_argument("--min-n", type=int, default=2)
+    parser.add_argument("--update-baseline", action="store_true")
+    args = parser.parse_args(argv)
+
+    with open(args.records, encoding="utf8") as handle:
+        records = json.load(handle)
+    with open(args.baseline, encoding="utf8") as handle:
+        baseline = json.load(handle)
+    groups = group_fingerprints(records, args.min_n)
+
+    if args.update_baseline:
+        next_baseline, refused = shrink_baseline(baseline, groups)
+        if refused:
+            for key in refused:
+                print(f"query-fingerprint: refusing new fingerprint in baseline update: {key}")
+            return 2
+        with open(args.baseline, "w", encoding="utf8") as handle:
+            json.dump(dict(sorted(next_baseline.items())), handle, indent=2)
+            handle.write("\n")
+        print("query-fingerprint: baseline shrunk")
+        return 0
+
+    findings = evaluate(records, baseline, min_n=args.min_n)
+    for finding in findings:
+        allowance = finding["baseline_max"]
+        budget = "no baseline entry" if allowance is None else f"baseline max {allowance}"
+        print(
+            f"{finding['caller']}:1: perf/query-fingerprint: same query shape ran "
+            f"{finding['count']} times from this caller ({budget}): {finding['fingerprint'][:120]}: "
+            "batch the read for the whole collection instead of querying per row"
+        )
+    if findings:
+        print(f"query-fingerprint: {len(findings)} finding(s)", file=sys.stderr)
+        return 1
+    print("query-fingerprint: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
